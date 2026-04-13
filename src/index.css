@@ -1,0 +1,321 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Parlay Analyzer – Global Styles
+   Single source of truth for colours, typography, and shared components.
+   All pages (Analyzer, Dashboard, Log) share these tokens.
+───────────────────────────────────────────────────────────────────────────── */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap');
+
+/* ── Design Tokens ─────────────────────────────────────────────────────────── */
+:root {
+  /* Backgrounds */
+  --bg:         #0d1117;
+  --bg-card:    #161b22;
+  --bg-card-hi: #1c2129;
+  --bg-input:   #0d1117;
+
+  /* Borders */
+  --border:     #21262d;
+  --border-hi:  #30363d;
+
+  /* Text */
+  --white:      #f0f6fc;
+  --soft:       #bbcde5;
+  --soft-dim:   #8fadc8;
+  --muted:      #6b7280;
+  --subtle:     #9ca3af;
+
+  /* Brand */
+  --blue:       #1c5d99;
+  --teal:       #639fab;
+
+  /* Status – matched across all pages */
+  --win:        #4caf7d;
+  --loss:       #e05c5c;
+  --pending:    #f0a500;
+
+  /* Misc */
+  --radius:     10px;
+  --radius-sm:  6px;
+
+  /* Typography */
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-head: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+
+/* ── Reset ─────────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  background:  var(--bg);
+  color:       var(--white);
+  font-family: var(--font-body);
+  font-size:   15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Scrollbar ─────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar        { width: 6px; height: 6px; }
+::-webkit-scrollbar-track  { background: var(--bg); }
+::-webkit-scrollbar-thumb  { background: var(--border-hi); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ── App shell ─────────────────────────────────────────────────────────────── */
+.app-shell {
+  display:        flex;
+  min-height:     100vh;
+}
+
+.main-content {
+  flex:           1;
+  min-width:      0;
+  padding:        2rem 2.25rem;
+  overflow-y:     auto;
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────────────── */
+.sidebar {
+  width:            220px;
+  flex-shrink:      0;
+  background:       var(--bg-card);
+  border-right:     1px solid var(--border);
+  display:          flex;
+  flex-direction:   column;
+  padding:          1.5rem 0;
+  position:         sticky;
+  top:              0;
+  height:           100vh;
+  overflow-y:       auto;
+}
+
+.sidebar-logo {
+  padding:        0 1.25rem 1.25rem;
+  border-bottom:  1px solid var(--border);
+  margin-bottom:  1rem;
+}
+
+.sidebar-logo-title {
+  font-family:    var(--font-head);
+  font-weight:    800;
+  font-size:      1.1rem;
+  color:          var(--white);
+  letter-spacing: -0.02em;
+}
+
+.sidebar-logo-sub {
+  font-size:  0.72rem;
+  color:      var(--muted);
+  margin-top: 2px;
+}
+
+.sidebar-nav {
+  display:        flex;
+  flex-direction: column;
+  gap:            2px;
+  padding:        0 0.75rem;
+}
+
+.sidebar-link {
+  display:        flex;
+  align-items:    center;
+  gap:            0.65rem;
+  padding:        0.6rem 0.85rem;
+  border-radius:  var(--radius-sm);
+  text-decoration: none;
+  font-size:      0.875rem;
+  font-weight:    600;
+  color:          var(--muted);
+  transition:     background 0.15s, color 0.15s;
+}
+
+.sidebar-link:hover {
+  background: var(--bg-card-hi);
+  color:      var(--soft);
+}
+
+.sidebar-link.active {
+  background: rgba(28, 93, 153, 0.25);
+  color:      var(--soft);
+  border-left: 2px solid var(--blue);
+}
+
+.sidebar-link .icon {
+  font-size: 1rem;
+  width:     1.25rem;
+  text-align: center;
+}
+
+/* ── Cards ─────────────────────────────────────────────────────────────────── */
+.card {
+  background:   var(--bg-card);
+  border:       1px solid var(--border);
+  border-radius: var(--radius);
+  padding:      1.25rem;
+}
+
+.card-sm {
+  background:   var(--bg-card);
+  border:       1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding:      0.85rem 1rem;
+}
+
+/* ── Badges ────────────────────────────────────────────────────────────────── */
+.badge {
+  display:       inline-flex;
+  align-items:   center;
+  padding:       0.2rem 0.6rem;
+  border-radius: 20px;
+  font-size:     0.75rem;
+  font-weight:   700;
+}
+
+.badge-win  { background: rgba(76, 175, 125, 0.15); color: var(--win);     }
+.badge-loss { background: rgba(224, 92,  92, 0.15);  color: var(--loss);    }
+.badge-pend { background: rgba(240, 165, 0,  0.15);  color: var(--pending); }
+
+/* ── Buttons ───────────────────────────────────────────────────────────────── */
+.btn {
+  display:       inline-flex;
+  align-items:   center;
+  gap:           0.4rem;
+  padding:       0.5rem 1rem;
+  border-radius: var(--radius-sm);
+  font-family:   var(--font-body);
+  font-size:     0.875rem;
+  font-weight:   600;
+  cursor:        pointer;
+  border:        1px solid var(--border);
+  background:    var(--bg-card);
+  color:         var(--muted);
+  transition:    background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn:hover {
+  background:    var(--bg-card-hi);
+  color:         var(--soft);
+  border-color:  var(--border-hi);
+}
+
+.btn-primary {
+  background:    var(--blue);
+  color:         #fff;
+  border-color:  var(--blue);
+}
+
+.btn-primary:hover {
+  background: #1a5490;
+  border-color: #1a5490;
+  color: #fff;
+}
+
+.btn-danger {
+  background:   transparent;
+  color:        var(--loss);
+  border-color: var(--border);
+}
+
+.btn-danger:hover {
+  background: rgba(224, 92, 92, 0.1);
+}
+
+/* ── Form elements ─────────────────────────────────────────────────────────── */
+.form-field {
+  display:        flex;
+  flex-direction: column;
+  gap:            5px;
+}
+
+.form-field label {
+  font-size:   0.8rem;
+  font-weight: 600;
+  color:       var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.form-input {
+  background:   var(--bg-input);
+  border:       1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color:        var(--white);
+  font-family:  var(--font-body);
+  font-size:    0.875rem;
+  padding:      0.55rem 0.85rem;
+  outline:      none;
+  transition:   border-color 0.15s;
+  width:        100%;
+}
+
+.form-input:focus {
+  border-color: var(--teal);
+}
+
+.form-input option {
+  background: var(--bg-card);
+}
+
+/* ── Animations ────────────────────────────────────────────────────────────── */
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-in {
+  animation: fadeSlideIn 0.2s ease forwards;
+}
+
+/* ── Utilities ─────────────────────────────────────────────────────────────── */
+.text-win     { color: var(--win); }
+.text-loss    { color: var(--loss); }
+.text-pending { color: var(--pending); }
+.text-teal    { color: var(--teal); }
+.text-muted   { color: var(--muted); }
+.text-soft    { color: var(--soft); }
+.font-mono    { font-family: var(--font-mono); }
+
+/* ── Responsive ────────────────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .main-content {
+    padding: 1rem;
+  }
+
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width:    100%;
+    height:   auto;
+    position: relative;
+    padding:  0.75rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-right:   none;
+    border-bottom:  1px solid var(--border);
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0;
+    gap: 0.4rem;
+  }
+
+  .sidebar-logo {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+}
