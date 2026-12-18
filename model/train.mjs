@@ -146,6 +146,83 @@ function baseRatesOf(train) {
   return { result: c.map(v => v / train.length), over25: o / train.length };
 }
 
+// ── Dixon–Coles rho ──────────────────────────────────────────
+// The Poisson part of the likelihood doesn't depend on rho, so rho is
+// the value that maximises sum(log tau) over the training scorelines.
+// Golden-section search on [-0.3, 0.3] (the literature finds ~ -0.1).
+function fitRho(model, train) {
+  const games = train.map(m => {
+    const r = engine.predictRaw({ ...model, rho: 0 }, m.x);
+    return [m.hg, m.ag, r.lh, r.la];
+  }).filter(([hg, ag]) => hg <= 1 && ag <= 1);       // tau = 1 elsewhere
+  const ll = rho => games.reduce((s, [hg, ag, lh, la]) =>
+    s + Math.log(engine.dcTau(hg, ag, lh, la, engine.clampRho(rho, lh, la))), 0);
+  let a = -0.3, b = 0.3;
+  const g = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < 60; i++) {
+    const c = b - g * (b - a), d = a + g * (b - a);
+    if (ll(c) > ll(d)) b = d; else a = c;
+  }
+  return Math.round((a + b) / 2 * 10000) / 10000;
+}
+
+// Log loss of the scoreline-based markets, plus exact-score log loss.
+function goalsEval(model, set) {
+  const sum = { over15: 0, over25: 0, btts: 0, homeScores: 0, awayScores: 0, exactScore: 0 };
+  const ll = (p, y) => -Math.log(Math.min(1 - 1e-9, Math.max(1e-9, y ? p : 1 - p)));
+  for (const m of set) {
+    const r = engine.predictRaw(model, m.x), t = m.hg + m.ag;
+    sum.over15 += ll(r.o15, t >= 2); sum.over25 += ll(r.o25, t >= 3);
+    sum.btts += ll(r.btts, m.hg >= 1 && m.ag >= 1);
+    sum.homeScores += ll(r.home05, m.hg >= 1); sum.awayScores += ll(r.away05, m.ag >= 1);
+    const pmf = (l, k) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
+    const rho = model.rho ? engine.clampRho(model.rho, r.lh, r.la) : 0;
+    const ps = pmf(r.lh, m.hg) * pmf(r.la, m.ag) * (rho ? engine.dcTau(m.hg, m.ag, r.lh, r.la, rho) : 1);
+    sum.exactScore -= Math.log(Math.max(ps, 1e-12));
+  }
+  return Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, Math.round(v / set.length * 10000) / 10000]));
+}
+
+// Share of 0–0 and 1–1 results: predicted vs what happened
+function lowScoreCheck(model, set) {
+  let p00 = 0, p11 = 0, y00 = 0, y11 = 0;
+  for (const m of set) {
+    const r = engine.predictRaw(model, m.x);
+    const rho = model.rho ? engine.clampRho(model.rho, r.lh, r.la) : 0;
+    const base = Math.exp(-r.lh - r.la);
+    p00 += base * (rho ? engine.dcTau(0, 0, r.lh, r.la, rho) : 1);
+    p11 += base * r.lh * r.la * (rho ? engine.dcTau(1, 1, r.lh, r.la, rho) : 1);
+    y00 += m.hg === 0 && m.ag === 0; y11 += m.hg === 1 && m.ag === 1;
+  }
+  const pc = v => Math.round(v / set.length * 1000) / 10;
+  return { predicted00: pc(p00), actual00: pc(y00), predicted11: pc(p11), actual11: pc(y11) };
+}
+
+// Decide on the validation season (like k and alpha), then refit rho on
+// the full training window and only *report* the test season.
+function rhoReport(val, final) {
+  const rhoVal = fitRho(val.fitted, val.train);
+  const vWithout = goalsEval({ ...val.fitted, rho: 0 }, val.set);
+  const vWith = goalsEval({ ...val.fitted, rho: rhoVal }, val.set);
+  const kept = vWith.exactScore < vWithout.exactScore && vWith.btts + vWith.over15 <= vWithout.btts + vWithout.over15;
+
+  const rho = fitRho(final.fitted, final.train);
+  const without = { ...final.fitted, rho: 0 }, withDc = { ...final.fitted, rho };
+  const report = {
+    rho, kept,
+    validation: { rho: rhoVal, without: vWithout, with: vWith, lowScores: { without: lowScoreCheck({ ...val.fitted, rho: 0 }, val.set), with: lowScoreCheck({ ...val.fitted, rho: rhoVal }, val.set) } },
+    test: { without: goalsEval(without, final.set), with: goalsEval(withDc, final.set),
+            lowScores: { without: lowScoreCheck(without, final.set), with: lowScoreCheck(withDc, final.set) } },
+  };
+  console.log(`\nDixon–Coles: rho ${rhoVal} on validation, ${rho} on the full training window`);
+  console.log('Validation season (decides):');
+  console.table({ 'independent Poisson': { ...vWithout, ...report.validation.lowScores.without }, 'Dixon–Coles': { ...vWith, ...report.validation.lowScores.with } });
+  console.log('Test season (reported only):');
+  console.table({ 'independent Poisson': { ...report.test.without, ...report.test.lowScores.without }, 'Dixon–Coles': { ...report.test.with, ...report.test.lowScores.with } });
+  console.log(kept ? 'Kept: better on the validation season.' : 'Not kept: no better on the validation season.');
+  return report;
+}
+
 const inRange = (m, from, to) => m.date >= from && (!to || m.date < to);
 const round = (v, k = 5) => Math.round(v * 10 ** k) / 10 ** k;
 
@@ -173,9 +250,10 @@ if (stateOnly) {
     const { all } = collect(params);
     const train = all.filter(m => inRange(m, BURN_IN_END, VAL_START));
     const val = all.filter(m => inRange(m, VAL_START, TEST_START));
-    const score = evaluate(fit(train, params), val, baseRatesOf(train));
+    const fitted = fit(train, params);
+    const score = evaluate(fitted, val, baseRatesOf(train));
     console.log(`k=${params.k} alpha=${params.alpha}  val log loss ${score.logLoss}  O2.5 ${score.over25LogLoss}`);
-    if (!best || score.logLoss + score.over25LogLoss < best.score.logLoss + best.score.over25LogLoss) best = { params, score };
+    if (!best || score.logLoss + score.over25LogLoss < best.score.logLoss + best.score.over25LogLoss) best = { params, score, fitted, train, val };
   }
   console.log(`\nChosen: k=${best.params.k} alpha=${best.params.alpha}`);
 
@@ -185,7 +263,10 @@ if (stateOnly) {
   const test = all.filter(m => inRange(m, TEST_START));
   const fitted = fit(train, best.params);
   const base = baseRatesOf(train);
+  const dc = rhoReport({ fitted: best.fitted, train: best.train, set: best.val }, { fitted, train, set: test });
+  fitted.rho = dc.kept ? dc.rho : 0;
   const metrics = {
+    dixonColes: dc,
     validation: { from: VAL_START, to: TEST_START, ...best.score },
     test: { from: TEST_START, to: rows.at(-1)[1].slice(0, 10), ...evaluate(fitted, test, base) },
     trainMatches: train.length,

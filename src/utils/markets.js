@@ -63,10 +63,26 @@ export function allMarkets(m) {
     add('Goals', 'over25',  'Over 2.5 goals',  p.over25,       o.over25,               est.over25, goalsBasis);
     add('Goals', 'under25', 'Under 2.5 goals', 100 - p.over25, estPrice(100 - p.over25), true,     goalsBasis);
   }
-  if (xg != null) {
+  // With the trained model, use its own scoreline grid (Dixon–Coles
+  // corrected for 0–0 / 1–1) so every goals market agrees with the server.
+  const mod = m.model;
+  if (mod?.over35 != null) {
+    add('Goals', 'over35',  'Over 3.5 goals',  mod.over35,       estPrice(mod.over35),       true, form);
+    add('Goals', 'under35', 'Under 3.5 goals', 100 - mod.over35, estPrice(100 - mod.over35), true, form);
+  } else if (xg != null) {
     const o35 = (1 - poissonCdf(xg, 3)) * 100;
     add('Goals', 'over35',  'Over 3.5 goals',  o35,       estPrice(o35),       true, form);
     add('Goals', 'under35', 'Under 3.5 goals', 100 - o35, estPrice(100 - o35), true, form);
+  }
+
+  if (mod?.btts != null && mod.homeOver05 != null) {
+    [['home', m.home, mod.homeOver05, mod.homeOver15], ['away', m.away, mod.awayOver05, mod.awayOver15]].forEach(([side, name, o05, o15]) => {
+      add('Team goals', `${side}_o05`, `${name} over 0.5 goals`, o05, estPrice(o05), true, form);
+      add('Team goals', `${side}_o15`, `${name} over 1.5 goals`, o15, estPrice(o15), true, form);
+    });
+    add('Both teams to score', 'btts',    'Both teams score: Yes', mod.btts,       estPrice(mod.btts),       true, form);
+    add('Both teams to score', 'btts_no', 'Both teams score: No',  100 - mod.btts, estPrice(100 - mod.btts), true, form);
+    return out;
   }
 
   const lam = teamLambdas(m);

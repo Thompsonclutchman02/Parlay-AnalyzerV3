@@ -34,9 +34,28 @@ JavaScript with no ML library, so the server can run it as is):
 - **1X2**: multinomial logistic regression (softmax). Fitted by gradient descent with Adam and L2 = 0.001.
 - **Home goals** and **away goals**: two Poisson regressions with a log link. Fitted by Newton–Raphson.
 
-Every goals market comes from the two expected-goals numbers λ<sub>home</sub> and λ<sub>away</sub>,
-treating the two scores as independent Poisson variables: Over 1.5/2.5/3.5,
+Every goals market comes from one scoreline grid built from the two
+expected-goals numbers λ<sub>home</sub> and λ<sub>away</sub>: Over 1.5/2.5/3.5,
 both teams to score, and team totals.
+
+**Dixon–Coles correction.** Two independent Poisson scores get the four
+low scorelines slightly wrong. In 2023–26 the plain model underrated 1–1
+(10.9% predicted vs 11.7% actual in 2025-26) and overrated 1–0/0–1. Dixon
+and Coles (1997) multiply those four cells by a factor τ that depends on one
+parameter ρ:
+
+| Score | τ |
+|---|---|
+| 0–0 | 1 − λ<sub>home</sub>λ<sub>away</sub>ρ |
+| 0–1 | 1 + λ<sub>home</sub>ρ |
+| 1–0 | 1 + λ<sub>away</sub>ρ |
+| 1–1 | 1 − ρ |
+
+With ρ < 0, probability moves from 1–0/0–1 onto 0–0/1–1, and the grid
+still sums to 1. ρ is fitted by maximum likelihood (golden-section search)
+on the training scorelines, after the two Poisson regressions. Home/draw/away
+is unaffected: it comes from the logistic regression, which models draws
+directly.
 
 ## Evaluation
 
@@ -71,6 +90,16 @@ exist** and the model fills the gaps. It does beat the last-5 scoring formula
 it replaced on the goals markets: Over 1.5 log loss 0.495 vs 0.502, and Over 2.5
 0.666 vs 0.675.
 
+Dixon–Coles was switched on because it improved the **validation** season:
+exact-score log loss 2.9012 → 2.9008, BTTS 0.6874 → 0.6872, Over 1.5
+0.5303 → 0.5301. The fitted ρ is −0.026, much smaller than the −0.1 often
+reported. That suggests the rating and form features already explain part of
+what the correction is for. On the test season it helps Over 1.5
+(0.4975 → 0.4972) and BTTS (0.6829 → 0.6827) but not exact scores
+(3.0761 → 3.0767). This season has had unusually few low draws: 0–0 4.9%
+and 1–1 9.4%, against 6.0–6.4% and 11–12% in earlier seasons. The effect is
+small either way, about 0.3 percentage points on any one market.
+
 Backing every outcome the model rated 5+ points above the bookmaker
 (1,238 bets) won 38.5% of the time against 47.0% predicted, a return of −5.9%.
 Disagreeing with the bookmaker is not an edge yet.
@@ -99,6 +128,5 @@ summer) by moving `TEST_START` in `train.mjs` forward a year and running
 
 ## Ideas to try next
 
-- Dixon–Coles adjustment for low scores (0–0, 1–1 are more common than independent Poisson says)
 - Rest days and travel for European weeks
 - Learn how much to trust the model vs the bookmaker (stacking) on a held-out season
