@@ -330,30 +330,44 @@ function Standings({ data, home, away }) {
 // ═════════════════════════════════════════════════════════════
 function KeyEvents({ events, homeId, awayId, home, away }) {
   if (!events?.length) return null;
-  const goals = events.filter(e => e.scoring);
-  const cards = events.filter(e => !e.scoring && (e.type === 'yellow-card' || e.type === 'red-card'));
-  if (!goals.length && !cards.length) return null;
+  const kind = e => {
+    const t = String(e.type || '').toLowerCase();
+    if (e.scoring) return t.includes('own') ? 'Own goal' : t.includes('penalty') ? 'Penalty goal' : 'Goal';
+    return t === 'red-card' ? 'Red card' : t === 'yellow-card' ? 'Yellow card' : null;
+  };
+  const mins = m => { const x = String(m || '').match(/(\d+)(?:'?\+(\d+))?/); return x ? +x[1] + (+x[2] || 0) / 100 : 999; };
+  const list = events.map(e => ({ ...e, k: kind(e) })).filter(e => e.k).sort((x, y) => mins(x.minute) - mins(y.minute));
+  if (!list.length) return null;
+
+  // Running score after each goal (skipped if an own goal makes the side ambiguous)
+  const ownGoal = list.some(e => e.k === 'Own goal');
+  let h = 0, a = 0;
+  const rows = list.map(e => {
+    let score = null;
+    if (e.scoring && !ownGoal) { if (String(e.teamId) === String(homeId)) h++; else if (String(e.teamId) === String(awayId)) a++; score = `${h}–${a}`; }
+    return { ...e, score };
+  });
+
+  const Icon = ({ k }) => k.includes('oal')
+    ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.teal} strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg>
+    : <span aria-hidden="true" style={{ width:12, height:16, borderRadius:2, background: k === 'Red card' ? C.red : C.yellow, display:'inline-block' }} />;
 
   return (
     <div>
-      <Div />
-      <div style={{ fontSize:11, color:C.teal, fontWeight:700, marginBottom:8 }}>Match events</div>
-      {goals.map((e,i) => (
-        <div key={i} style={{ display:'flex', alignItems:'center', gap:8, padding:'5px 0', borderBottom:`1px solid ${C.border}` }}>
-          <span style={{ fontSize:11, color:C.muted, width:32 }}>{e.minute}</span>
-          <span style={{ width:8, height:8, borderRadius:'50%', background:C.teal, flex:'none' }} />
-          <span style={{ fontSize:11, color:C.text, flex:1 }}>{e.players[0] || ''}</span>
-          <span style={{ fontSize:10, color:C.muted }}>{String(e.teamId)===String(homeId)?home:away}</span>
-        </div>
-      ))}
-      {cards.map((e,i) => (
-        <div key={i} style={{ display:'flex', alignItems:'center', gap:8, padding:'5px 0', borderBottom:`1px solid ${C.border}` }}>
-          <span style={{ fontSize:11, color:C.muted, width:32 }}>{e.minute}</span>
-          <span style={{ width:8, height:11, borderRadius:2, background:e.type==='red-card'?C.red:C.yellow, flex:'none' }} />
-          <span style={{ fontSize:11, color:C.text, flex:1 }}>{e.players[0] || ''}</span>
-          <span style={{ fontSize:10, color:C.muted }}>{String(e.teamId)===String(homeId)?home:away}</span>
-        </div>
-      ))}
+      <div style={{ fontSize:12, color:C.muted, fontWeight:600, marginBottom:6 }}>Match events</div>
+      <ol style={{ listStyle:'none', margin:0, padding:0 }}>
+        {rows.map((e, i) => (
+          <li key={i} style={{ display:'grid', gridTemplateColumns:'40px 24px minmax(0,1fr) auto', gap:10, alignItems:'center', padding:'10px 0', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
+            <span className="num" style={{ fontSize:13, color:C.muted }}>{e.minute}</span>
+            <span style={{ display:'flex', justifyContent:'center' }}><Icon k={e.k} /></span>
+            <div style={{ minWidth:0 }}>
+              <div style={{ fontSize:14, fontWeight:600, color:C.text }}>{e.k}{e.players[0] ? <span style={{ fontWeight:400, color:C.subtle }}> · {e.players[0]}</span> : null}</div>
+              <div style={{ fontSize:12, color:C.muted, marginTop:2, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{String(e.teamId) === String(homeId) ? home : String(e.teamId) === String(awayId) ? away : ''}</div>
+            </div>
+            {e.score ? <span className="num" style={{ fontSize:15, fontWeight:600, color:C.text }}>{e.score}</span> : <span />}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
