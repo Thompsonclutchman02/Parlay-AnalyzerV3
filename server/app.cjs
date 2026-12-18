@@ -170,17 +170,10 @@ async function fetchScoreboard(slug, dateStr) {
   const cached = cacheGet(sbCache, key);
   if (cached) return cached;
 
-  // ESPN soccer scoreboards group matches across a multi-day matchweek window.
-  // Query ±1 day around the target date so we never miss matches ESPN indexes
-  // on a neighbouring date (timezone boundaries, late-night kick-offs, etc.).
-  // The calling route filters results back to the user's requested range.
-  const base = new Date(`${dateStr.slice(0,4)}-${dateStr.slice(4,6)}-${dateStr.slice(6,8)}`);
-  const prev = new Date(base); prev.setUTCDate(base.getUTCDate() - 1);
-  const next = new Date(base); next.setUTCDate(base.getUTCDate() + 1);
-  const from = prev.toISOString().slice(0,10).replace(/-/g,'');
-  const to   = next.toISOString().slice(0,10).replace(/-/g,'');
-
-  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${from}-${to}&limit=200`;
+  // One day per request: ESPN rejects the dates=YYYYMMDD-YYYYMMDD range
+  // form with HTTP 400 ("Failed to get events endpoint"). The route pads
+  // the requested range by a day each side instead (see /api/matches).
+  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${dateStr}&limit=200`;
   try {
     const r = await axios.get(url, { headers: HDRS, timeout: 14000 });
     const raw = r.data?.events || [];
@@ -335,7 +328,9 @@ function parseSummary(raw, sbEvent) {
   // ── Last-5 form with details (from boxscore.form[]) ──
   // boxscore.form[] = [{displayOrder:1, team:{id,displayName}, events:[]}]
   // events[]: { gameDate, score, homeTeamScore, awayTeamScore, gameResult, atVs, opponent:{displayName}, competitionName }
-  const formSections = raw.boxscore?.form || [];
+  // ESPN now serves this as top-level lastFiveGames (it used to be
+  // boxscore.form); read either so old cached shapes still work.
+  const formSections = raw.lastFiveGames || raw.boxscore?.form || [];
 
   function parseFormSection(teamId) {
     const section = formSections.find(s => String(s.team?.id) === String(teamId));
@@ -377,51 +372,42 @@ function parseSummary(raw, sbEvent) {
   const homeBoxStats = statsMap(boxTeams.find(t => t.homeAway === 'home' || String(t.team?.id) === String(sbEvent.home.id))?.statistics);
   const awayBoxStats = statsMap(boxTeams.find(t => t.homeAway === 'away' || String(t.team?.id) === String(sbEvent.away.id))?.statistics);
 
-  // ── H2H (from boxscore.headToHeadGames[]) ──
-  // headToHeadGames[]: [{team:{id}, events:[{gameDate, score, homeTeamScore, awayTeamScore, gameResult, opponent}]}]
+  // ── H2H (from seasonseries[].events[]) ──
+  //  Each past meeting lists both competitors with team id and score.
+  //  Wins are counted for this fixture's home and away team, whoever
+  //  was at home in that earlier game.
   let h2h = null;
-  const h2hSections = raw.boxscore?.headToHeadGames || [];
-  if (h2hSections.length > 0) {
-    // Gather all games across both team views (deduplicate by score+date)
-    const allGames = [];
-    const seen = new Set();
-    for (const section of h2hSections) {
-      for (const g of section.events || []) {
-        const key = `${g.gameDate?.slice(0,10)}|${g.score}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          allGames.push(g);
-        }
-      }
+  const homeId = String(sbEvent.home.id), awayId = String(sbEvent.away.id);
+  const seen = new Set();
+  const meetings = [];
+  for (const series of raw.seasonseries || []) {
+    for (const g of series.events || []) {
+      if (seen.has(g.id) || !(g.statusType?.completed ?? g.status === 'post')) continue;
+      seen.add(g.id);
+      const h = g.competitors?.find(c => c.homeAway === 'home');
+      const a = g.competitors?.find(c => c.homeAway === 'away');
+      const hs = safeInt(h?.score, null), as = safeInt(a?.score, null);
+      if (!h || !a || hs == null || as == null) continue;
+      meetings.push({ date: (g.date || '').slice(0, 10), hId: String(h.team?.id), aId: String(a.team?.id), hs, as,
+                      hName: h.team?.displayName || '', aName: a.team?.displayName || '' });
     }
-    allGames.sort((a, b) => new Date(b.gameDate) - new Date(a.gameDate));
-
+  }
+  if (meetings.length) {
+    meetings.sort((x, y) => y.date.localeCompare(x.date));
     let homeWins = 0, draws = 0, awayWins = 0;
-    const recent = [];
-    for (const g of allGames) {
-      // Figure out who is home/away in this H2H game
-      const hId    = String(g.homeTeamId || '');
-      const isHH   = hId === String(sbEvent.home.id); // home team in fixture is home in this game
-      const hScore = safeInt(g.homeTeamScore, null);
-      const aScore = safeInt(g.awayTeamScore, null);
-
-      if (hScore != null && aScore != null) {
-        if      (hScore > aScore) homeWins++;
-        else if (hScore < aScore) awayWins++;
-        else                       draws++;
-      }
-
-      if (recent.length < 5) {
-        recent.push({
-          date:      (g.gameDate || '').slice(0, 10),
-          homeScore: hScore ?? '?',
-          awayScore: aScore ?? '?',
-          score:     g.score || '',
-          competition: g.competitionName || '',
-        });
-      }
+    for (const g of meetings) {
+      if (g.hs === g.as) { draws++; continue; }
+      const winner = g.hs > g.as ? g.hId : g.aId;
+      if (winner === homeId) homeWins++;
+      else if (winner === awayId) awayWins++;
     }
-    h2h = { totalMeetings: allGames.length, homeWins, draws, awayWins, recent };
+    h2h = {
+      totalMeetings: meetings.length, homeWins, draws, awayWins,
+      recent: meetings.slice(0, 5).map(g => ({
+        date: g.date, homeScore: g.hs, awayScore: g.as,
+        score: `${g.hs}–${g.as}`, competition: `${g.hName} v ${g.aName}`,
+      })),
+    };
   }
 
   // ── Standings (from standings.groups[0].standings.entries[]) ──
@@ -1053,9 +1039,15 @@ app.get('/api/matches', async (req, res) => {
     const allMatches = [];
 
     // For each date in range, for each league, fetch scoreboard
+    // Pad by a day each side: ESPN files late kick-offs and other time
+    // zones under a neighbouring date. Results are filtered back to the
+    // requested range below.
+    const DAY = 86400000;
+    const first = Date.parse(`${startDate}T00:00:00Z`) - DAY;
+    const last  = Date.parse(`${endDate}T00:00:00Z`)   + DAY;
     const dates = [];
-    for (let d = new Date(startDate); d <= new Date(endDate); d.setDate(d.getDate() + 1)) {
-      dates.push(d.toISOString().slice(0, 10).replace(/-/g, ''));
+    for (let t = first; t <= last; t += DAY) {
+      dates.push(new Date(t).toISOString().slice(0, 10).replace(/-/g, ''));
     }
 
     const sbJobs = leagueKeys.flatMap(lid => dates.map(ds => ({ lid, ds })));
@@ -1064,8 +1056,7 @@ app.get('/api/matches', async (req, res) => {
     );
 
     // Collect all events — deduplicate by eventId and filter to user's date range.
-    // Dedup is necessary because the ±1 day scoreboard window can return the same
-    // event from multiple league/date fetch calls.
+    // Dedup in case ESPN lists one event under two dates.
     const seenEventIds = new Set();
     for (const { lid, evs } of scoreboardResults) {
       for (const ev of evs) {
