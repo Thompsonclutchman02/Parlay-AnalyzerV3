@@ -45,6 +45,14 @@ function betReducer(state, action) {
       return state.map(b => b.id === action.id ? { ...b, result: action.result, manual: true } : b);
     case 'DELETE_BET':
       return state.filter(b => b.id !== action.id);
+    case 'UPDATE_BET':
+      return state.map(b => b.id === action.id ? { ...b, ...action.patch } : b);
+    case 'RESTORE_BET': {
+      if (state.some(b => b.id === action.bet.id)) return state;
+      const next = state.slice();
+      next.splice(Math.min(action.index, next.length), 0, action.bet);
+      return next;
+    }
     case 'SETTLE': {
       const byLeg = action.results;   // `${eventId}:${type}` → result
       return state.map(b => {
@@ -117,6 +125,8 @@ export function BetProvider({ children }) {
   const addBet    = (bet)            => dispatch({ type: 'ADD_BET',     payload: bet });
   const updateRes = (id, result)     => dispatch({ type: 'UPDATE_RESULT', id, result });
   const deleteBet = (id)             => dispatch({ type: 'DELETE_BET',  id });
+  const updateBet = (id, patch)      => dispatch({ type: 'UPDATE_BET', id, patch });
+  const restoreBet = (bet, index)    => dispatch({ type: 'RESTORE_BET', bet, index });
 
   // Derived stats
   const stats = (() => {
@@ -142,7 +152,7 @@ export function BetProvider({ children }) {
   })();
 
   return (
-    <BetContext.Provider value={{ bets, stats, addBet, updateRes, deleteBet }}>
+    <BetContext.Provider value={{ bets, stats, addBet, updateRes, deleteBet, updateBet, restoreBet }}>
       {children}
     </BetContext.Provider>
   );

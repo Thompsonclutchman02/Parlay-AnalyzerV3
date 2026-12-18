@@ -180,11 +180,9 @@ body {
 }
 
 .form-field label {
-  font-size:   0.8rem;
-  font-weight: 600;
-  color:       var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size:   13px;
+  font-weight: 500;
+  color:       var(--soft-dim);
 }
 
 .form-input {
@@ -490,3 +488,21 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 }
 .rail-more { font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; margin-top: 2px; }
 .rail-more:hover { color: var(--accent-hi); }
+/* ── Bet log ───────────────────────────────────────────────────────────────── */
+.form-input { min-width: 0; min-height: 44px; font-size: 16px; }
+input[type="date"].form-input { -webkit-appearance: none; appearance: none; display: block; width: 100%; max-width: 100%; text-align: left; color-scheme: dark; }
+input[type="date"].form-input::-webkit-date-and-time-value { text-align: left; }
+.hint { font-size: 12px; line-height: 17px; color: var(--muted); margin: 0 0 10px; }
+.stat-strip { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 18px; border-radius: 16px; overflow: hidden; background: var(--border); border: 1px solid var(--border); }
+.stat { background: var(--bg-card); padding: 14px 16px; min-width: 0; }
+@media (max-width: 640px) { .stat-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stat.big { grid-column: 1 / -1; } .stat { padding: 12px; } }
+.log-form { margin-top: 16px; padding: 18px; border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border-hi); display: flex; flex-direction: column; gap: 18px; animation: fadeIn 200ms var(--ease-out); }
+.import-box { padding: 14px; border-radius: 14px; background: #121618; border: 1px solid var(--border); }
+.log-empty { margin-top: 28px; padding: 36px 20px; border-radius: 18px; background: var(--bg-card); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.bet-card { background: var(--bg-card); border-radius: 16px; overflow: hidden; }
+.bet-head { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 14px 16px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.result-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+.bet-body { padding: 0 16px 14px; border-top: 1px solid var(--border); }
+.bet-leg { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.leg-mark { width: 20px; height: 20px; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.bet-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; }

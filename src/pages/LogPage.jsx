@@ -1,40 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useBets } from '../context/BetContext';
+import { IconCheck, IconX, IconPlus, IconChevron, IconLog } from '../components/Icons';
 
 const localDate = () => new Date().toLocaleDateString('en-CA');
+const money = v => `K${(+v || 0).toLocaleString('en-ZM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const niceDate = d => { try { return new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
 
-// ── Inline styles shared across the parse section ─────────────
-const S = {
-  parseBox: {
-    marginBottom: '1.25rem', padding: '0.9rem 1rem',
-    background: 'rgba(0,135,61,0.07)', border: '1px solid rgba(0,135,61,0.22)',
-    borderRadius: 'var(--radius)',
-  },
-  modeBtn: (active) => ({
-    flex: 1, padding: '0.4rem 0', fontSize: '0.78rem', fontWeight: 600,
-    borderRadius: 6, cursor: 'pointer', border: '1px solid var(--border)',
-    background: active ? 'rgba(34,197,94,0.15)' : 'transparent',
-    color: active ? '#22c55e' : 'var(--muted)',
-  }),
-  hint: { fontSize: '0.73rem', color: 'var(--muted)', lineHeight: 1.5, marginBottom: '0.6rem' },
-  status: (ok) => ({
-    marginTop: '0.5rem', fontSize: '0.77rem', lineHeight: 1.45,
-    color: ok ? 'var(--win)' : 'var(--loss)',
-  }),
-  legPreview: {
-    marginTop: '0.65rem', padding: '0.55rem 0.75rem',
-    background: 'rgba(0,0,0,0.2)', borderRadius: 6,
-    fontSize: '0.74rem', color: 'var(--soft-dim)',
-  },
-};
+// Progress line for a pending ticket, from each leg's settled status
+function progressText(legs) {
+  const c = k => legs.filter(l => (l.status || 'pending') === k).length;
+  const parts = [`${c('won')} of ${legs.length} won`];
+  if (c('lost')) parts.push(`${c('lost')} lost`);
+  if (c('void')) parts.push(`${c('void')} void`);
+  if (c('manual')) parts.push(`${c('manual')} to check`);
+  if (c('pending')) parts.push(`${c('pending')} to play`);
+  return parts.join(' · ');
+}
+
+// Split a legacy "a | b | c" selections string into display lines
+const legacyLegs = s => String(s || '').split('|').map(x => x.trim()).filter(Boolean);
 
 export default function LogPage() {
-  const { bets, stats, addBet, updateRes, deleteBet } = useBets();
+  const { bets, stats, addBet, deleteBet, updateBet, restoreBet } = useBets();
 
   const blankForm = { description: '', selections: '', odds: '', stake: '', date: localDate() };
   const [form,   setForm]   = useState(blankForm);
   const [err,    setErr]    = useState('');
-  const [filter, setFilter] = useState('All');
+  const [formOpen, setFormOpen] = useState(false);
+  const [filter, setFilter] = useState(() => (bets.some(b => b.result === 'Pending') ? 'Pending' : 'All'));
+  const [editing, setEditing] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastT = useRef(null);
+  const notify = (msg, action) => { setToast({ msg, action }); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(null), action ? 5000 : 2600); };
+
+  const remove = bet => {
+    const index = bets.findIndex(b => b.id === bet.id);
+    deleteBet(bet.id);
+    notify('Bet removed.', { label: 'Undo', run: () => { restoreBet(bet, index); setToast(null); } });
+  };
+  // Setting a result by hand stops auto-settle for that ticket; back to Pending lets it settle again
+  const setResult = (bet, r) => updateBet(bet.id, { result: r, manual: r !== 'Pending', autoSettled: false });
 
   // ── Parse mode state ─────────────────────────────────────────
   // 'url'  → paste SportyBet share link
@@ -124,323 +130,284 @@ export default function LogPage() {
     addBet({ ...form, odds: parseFloat(form.odds), stake: parseFloat(form.stake), result });
     setForm(blankForm); setErr('');
     setUrlInput(''); setTextInput(''); setStatus(null); setParsed(null);
+    setFormOpen(false); setFilter(result === 'Pending' ? 'Pending' : 'All');
+    notify('Bet added to your log.');
   }
 
+
+  const counts = { All: bets.length, Pending: stats.pending, Win: stats.wins, Loss: stats.losses };
   const filtered = bets.filter(b => filter === 'All' || b.result === filter).slice().reverse();
-  const potentialReturn = form.odds && form.stake
-    ? (parseFloat(form.odds) * parseFloat(form.stake)).toFixed(2) : null;
+  const potentialReturn = form.odds && form.stake ? parseFloat(form.odds) * parseFloat(form.stake) : null;
+  const settled = stats.wins + stats.losses;
 
   return (
-    <div>
-      <div style={{ marginBottom: '1.75rem' }}>
-        <h1 style={{ fontFamily: 'var(--font-head)', fontWeight: 800, fontSize: '1.8rem', letterSpacing: '-0.02em', marginBottom: '0.25rem' }}>Bet Log</h1>
-        <p style={{ color: 'var(--soft-dim)', fontSize: '0.875rem' }}>Track all your parlays, update results, and monitor your performance.</p>
-      </div>
+    <div style={{ maxWidth: 880, margin: '0 auto' }}>
+      <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>Bet log</h1>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+            Tickets logged from your slip settle themselves after full time.
+          </p>
+        </div>
+        <button className="btn-ghost" style={{ height: 42 }} onClick={() => setFormOpen(o => !o)} aria-expanded={formOpen}>
+          <IconPlus size={14} />Log a bet manually
+        </button>
+      </header>
 
-      {/* Quick stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem', marginBottom: '1.75rem' }}>
-        <QuickStat label="Total Bets"   value={stats.total}          icon="🎯" />
-        <QuickStat label="Wins"         value={stats.wins}           icon="✅" color="var(--win)" />
-        <QuickStat label="Losses"       value={stats.losses}         icon="❌" color="var(--loss)" />
-        <QuickStat label="Win Rate"     value={`${stats.winRate}%`}  icon="📈" color={parseFloat(stats.winRate) >= 50 ? 'var(--win)' : 'var(--loss)'} />
-        <QuickStat label="Total Staked" value={`K${stats.staked}`}   icon="💰" />
-        <QuickStat label="P&L"          value={`K${stats.profit}`}   icon="💵" color={parseFloat(stats.profit) >= 0 ? 'var(--win)' : 'var(--loss)'} />
-        <QuickStat label="ROI"          value={`${stats.roi}%`}      icon="🔁" color={parseFloat(stats.roi) >= 0 ? 'var(--win)' : 'var(--loss)'} />
-        <QuickStat label="Pending"      value={stats.pending}        icon="⏳" color="var(--pending)" />
-      </div>
+      {/* Stat strip */}
+      <section aria-label="Your record" className="stat-strip">
+        <Stat label="P&L" value={settled ? `${+stats.profit >= 0 ? '+' : '−'}${money(Math.abs(stats.profit))}` : '—'} sub={settled ? null : 'Shows once a bet settles'} tone={!settled ? null : +stats.profit >= 0 ? 'win' : 'loss'} big />
+        <Stat label="Win rate" value={settled ? `${stats.winRate}%` : '—'} sub={settled ? `${stats.wins} won · ${stats.losses} lost` : 'No settled bets yet'} />
+        <Stat label="ROI" value={settled ? `${stats.roi}%` : '—'} sub={`Staked ${money(stats.staked)}`} />
+        <Stat label="Pending" value={stats.pending} tone={stats.pending ? 'pending' : null} />
+      </section>
 
-      <div className="log-grid">
-
-        {/* ── Log form ────────────────────────────────────── */}
-        <div className="card">
-          <div style={{ fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: '1rem', marginBottom: '1.25rem' }}>
-            ➕ Log New Bet
-          </div>
-
-          {/* ── SportyBet import panel ───────────────────── */}
-          <div style={S.parseBox}>
-
-            {/* Header */}
-            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#22c55e', marginBottom: '0.6rem' }}>
-              ⚡ Import from SportyBet
+      {/* Manual form (collapsed) */}
+      {formOpen && (
+        <section className="log-form" aria-label="Log a bet manually">
+          <div className="import-box">
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Import from SportyBet</h2>
+            <div className="seg" role="tablist" aria-label="Import method" style={{ margin: '10px 0' }}>
+              <button role="tab" aria-selected={mode === 'url'} onClick={() => { setMode('url'); setStatus(null); }}>Share link</button>
+              <button role="tab" aria-selected={mode === 'text'} onClick={() => { setMode('text'); setStatus(null); }}>Paste bet text</button>
             </div>
-
-            {/* Mode toggle */}
-            <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.7rem' }}>
-              <button style={S.modeBtn(mode === 'url')}  onClick={() => { setMode('url');  setStatus(null); }}>
-                🔗 Share Link
-              </button>
-              <button style={S.modeBtn(mode === 'text')} onClick={() => { setMode('text'); setStatus(null); }}>
-                📋 Paste Bet Text
-              </button>
-            </div>
-
-            {/* ── URL mode ─────────────────────────────── */}
             {mode === 'url' && (
               <>
-                <p style={S.hint}>
-                  On SportyBet, open your bet → tap <strong>Share</strong> → copy the link and paste it here.
-                </p>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input
-                    type="url" value={urlInput}
+                <p className="hint">On SportyBet, open your bet, tap Share, copy the link and paste it here.</p>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input type="url" value={urlInput} aria-label="SportyBet share link"
                     onChange={e => { setUrlInput(e.target.value); setStatus(null); }}
                     onKeyDown={e => e.key === 'Enter' && parseUrl()}
-                    placeholder="https://www.sportybet.com/?shareCode=…&c=zm"
-                    className="form-input" style={{ flex: 1, fontSize: '0.78rem' }}
-                  />
-                  <button onClick={parseUrl} disabled={loading || !urlInput.trim()}
-                    className="btn btn-primary"
-                    style={{ whiteSpace: 'nowrap', fontSize: '0.78rem', padding: '0 0.85rem' }}>
-                    {loading ? '⏳' : '⚡ Parse'}
-                  </button>
+                    placeholder="https://www.sportybet.com/?shareCode=…" className="form-input" style={{ flex: 1, minWidth: 0 }} />
+                  <button onClick={parseUrl} disabled={loading || !urlInput.trim()} className="btn-accent" style={{ height: 42 }}>{loading ? 'Reading…' : 'Import'}</button>
                 </div>
               </>
             )}
-
-            {/* ── Text mode ────────────────────────────── */}
             {mode === 'text' && (
               <>
-                <p style={S.hint}>
-                  <strong style={{ color: 'var(--soft-dim)' }}>3 steps:</strong><br />
-                  1. Open the SportyBet share link in your browser<br />
-                  2. Press <kbd style={{ background: 'var(--border)', padding: '0 4px', borderRadius: 3 }}>Ctrl+A</kbd> to select all, then <kbd style={{ background: 'var(--border)', padding: '0 4px', borderRadius: 3 }}>Ctrl+C</kbd> to copy<br />
-                  3. Click below and press <kbd style={{ background: 'var(--border)', padding: '0 4px', borderRadius: 3 }}>Ctrl+V</kbd> to paste
-                </p>
-                <textarea
-                  value={textInput}
+                <p className="hint">Open the SportyBet share link, select all the text on the page, copy it, and paste it here.</p>
+                <textarea value={textInput} aria-label="SportyBet bet text"
                   onChange={e => { setTextInput(e.target.value); setStatus(null); }}
-                  placeholder="Paste the full text from your SportyBet share page here…"
-                  className="form-input"
-                  rows={5}
-                  style={{ resize: 'vertical', fontSize: '0.77rem', fontFamily: 'monospace', marginBottom: '0.5rem' }}
-                />
-                <button onClick={parseText} disabled={loading || !textInput.trim()}
-                  className="btn btn-primary" style={{ width: '100%', fontSize: '0.8rem' }}>
-                  {loading ? '⏳ Parsing…' : '📋 Parse Pasted Text'}
-                </button>
+                  placeholder="Paste the full text from your SportyBet share page…" className="form-input" rows={5} style={{ resize: 'vertical' }} />
+                <button onClick={parseText} disabled={loading || !textInput.trim()} className="btn-accent" style={{ width: '100%', marginTop: 8, height: 44 }}>{loading ? 'Reading…' : 'Import pasted text'}</button>
               </>
             )}
-
-            {/* Status feedback */}
             {status && (
-              <div style={S.status(status.ok)}>
-                {status.ok ? '✅' : '⚠️'} {status.message}
-                {status.hint && (
-                  <div style={{ color: 'var(--muted)', marginTop: '0.25rem', fontSize: '0.73rem' }}>
-                    💡 {status.hint}
-                  </div>
-                )}
+              <div role="status" style={{ marginTop: 10, fontSize: 13, lineHeight: '18px', color: status.ok ? 'var(--win)' : 'var(--loss)' }}>
+                {status.message}
+                {status.hint && <div style={{ color: 'var(--muted)', marginTop: 4 }}>{status.hint}</div>}
               </div>
             )}
-
-            {/* Parsed selections preview */}
             {parsed?.rawSelections?.length > 0 && (
-              <div style={S.legPreview}>
-                <div style={{ fontWeight: 700, color: 'var(--teal)', marginBottom: '0.3rem' }}>
-                  {parsed.rawSelections.length} leg{parsed.rawSelections.length !== 1 ? 's' : ''} detected — form filled below ↓
-                </div>
+              <ol style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--soft-dim)', lineHeight: '20px' }}>
                 {parsed.rawSelections.map((s, i) => (
-                  <div key={i} style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.15rem', alignItems: 'baseline' }}>
-                    <span style={{ color: 'var(--muted)', minWidth: 16 }}>{i + 1}.</span>
-                    {s.home && s.away && <span style={{ fontWeight: 600 }}>{s.home} vs {s.away}</span>}
-                    {s.pick && <span style={{ color: 'var(--accent)' }}>→ {s.pick}</span>}
-                    {s.market && <span style={{ color: 'var(--muted)', fontSize: '0.7rem' }}>({s.market})</span>}
-                    {s.odds > 1 && <span style={{ color: 'var(--teal)', fontWeight: 700 }}>@{s.odds}</span>}
-                  </div>
+                  <li key={i}>{s.home && s.away && <strong style={{ color: 'var(--white)', fontWeight: 600 }}>{s.home} v {s.away}</strong>} {s.pick}{s.odds > 1 && <span className="num"> @{s.odds}</span>}</li>
                 ))}
-                {parsed.result && parsed.result !== 'Pending' && (
-                  <div style={{ marginTop: '0.4rem', fontWeight: 700,
-                                color: parsed.result === 'Win' ? 'var(--win)' : 'var(--loss)' }}>
-                    {parsed.result === 'Win' ? '✅' : '❌'} Result from SportyBet: {parsed.result}
-                  </div>
-                )}
-              </div>
+              </ol>
             )}
           </div>
 
-          {/* ── Manual / review form ─────────────────────── */}
-          <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div className="form-field">
-              <label>Parlay Description *</label>
-              <input name="description" value={form.description} onChange={handleChange}
-                placeholder="e.g. Weekend 3-leg parlay" className="form-input" />
+          <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="form-field"><label htmlFor="f-desc">Name *</label>
+              <input id="f-desc" name="description" value={form.description} onChange={handleChange} placeholder="e.g. Saturday 4-leg" className="form-input" /></div>
+            <div className="form-field"><label htmlFor="f-sel">Picks</label>
+              <textarea id="f-sel" name="selections" value={form.selections} onChange={handleChange} placeholder="Man City win | Arsenal or draw | Over 1.5" className="form-input" rows={3} style={{ resize: 'vertical' }} />
+              <span className="hint" style={{ margin: 0 }}>Separate picks with |</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
+              <div className="form-field"><label htmlFor="f-odds">Total odds *</label>
+                <input id="f-odds" name="odds" inputMode="decimal" value={form.odds} onChange={handleChange} placeholder="4.85" className="form-input" /></div>
+              <div className="form-field"><label htmlFor="f-stake">Stake (K) *</label>
+                <input id="f-stake" name="stake" inputMode="decimal" value={form.stake} onChange={handleChange} placeholder="250" className="form-input" /></div>
             </div>
-            <div className="form-field">
-              <label>Selections</label>
-              <textarea name="selections" value={form.selections} onChange={handleChange}
-                placeholder="Man City win | Arsenal DC | Over 1.5"
-                className="form-input" rows={3} style={{ resize: 'vertical' }} />
-              <div style={{ fontSize: '0.71rem', color: 'var(--muted)', marginTop: '0.2rem' }}>
-                Separate each selection with | (pipe)
-              </div>
+            <div className="form-field"><label htmlFor="f-date">Date</label>
+              <input id="f-date" name="date" type="date" value={form.date} onChange={handleChange} className="form-input" /></div>
+            {potentialReturn > 0 && <div style={{ fontSize: 14, color: 'var(--soft-dim)' }}>Returns <strong className="num" style={{ color: 'var(--accent)' }}>{money(potentialReturn)}</strong> · profit <span className="num">{money(potentialReturn - parseFloat(form.stake))}</span></div>}
+            {err && <div role="alert" style={{ color: 'var(--loss)', fontSize: 13 }}>{err}</div>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="btn-accent" style={{ flex: 1 }}>Add to log</button>
+              <button type="button" className="btn-ghost" onClick={() => setFormOpen(false)}>Cancel</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <div className="form-field">
-                <label>Total Odds *</label>
-                <input name="odds" type="number" step="0.01" min="1" value={form.odds}
-                  onChange={handleChange} placeholder="e.g. 4.85" className="form-input" />
-              </div>
-              <div className="form-field">
-                <label>Stake (K) *</label>
-                <input name="stake" type="number" step="0.01" min="0.01" value={form.stake}
-                  onChange={handleChange} placeholder="e.g. 250" className="form-input" />
-              </div>
-            </div>
-            <div className="form-field">
-              <label>Date</label>
-              <input name="date" type="date" value={form.date} onChange={handleChange} className="form-input" />
-            </div>
-
-            {potentialReturn && (
-              <div style={{ background: 'rgba(99,159,171,0.1)', border: '1px solid rgba(99,159,171,0.3)',
-                            borderRadius: 'var(--radius)', padding: '0.65rem 0.9rem', fontSize: '0.85rem' }}>
-                💰 Potential return: <strong style={{ color: 'var(--teal)' }}>K{potentialReturn}</strong>
-                {' '}(profit:{' '}
-                <strong style={{ color: 'var(--win)' }}>
-                  K{(parseFloat(potentialReturn) - parseFloat(form.stake)).toFixed(2)}
-                </strong>)
-              </div>
-            )}
-
-            {err && <div style={{ color: 'var(--loss)', fontSize: '0.82rem' }}>⚠️ {err}</div>}
-
-            <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start', marginTop: '0.25rem' }}>
-              📝 Add to Log
-            </button>
           </form>
-        </div>
+        </section>
+      )}
 
-        {/* ── Bet history ──────────────────────────────────── */}
-        <div>
-          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-            {['All', 'Pending', 'Win', 'Loss'].map(f => (
-              <button key={f} onClick={() => setFilter(f)} className="btn"
-                style={{
-                  background: filter === f
-                    ? (f === 'Win' ? 'var(--win)' : f === 'Loss' ? 'var(--loss)' : f === 'Pending' ? 'var(--pending)' : 'var(--blue)')
-                    : 'var(--bg-card)',
-                  color: filter === f ? (f === 'Pending' ? '#000' : 'var(--white)') : 'var(--muted)',
-                  border: '1px solid var(--border)', padding: '0.4rem 1rem', fontSize: '0.8rem',
-                }}>
-                {f}
-              </button>
-            ))}
-            <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: '0.82rem', alignSelf: 'center' }}>
-              {filtered.length} records
-            </span>
-          </div>
+      {/* Filters */}
+      {bets.length > 0 && (
+        <nav className="chips" aria-label="Filter bets" style={{ margin: '20px 0 12px' }}>
+          {[['Pending', 'Pending'], ['Win', 'Won'], ['Loss', 'Lost'], ['All', 'All']].map(([k, label]) => (
+            <button key={k} className={`chip${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {label} <span className="num" style={{ opacity: 0.6, marginLeft: 4 }}>{counts[k]}</span>
+            </button>
+          ))}
+        </nav>
+      )}
 
-          {filtered.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--muted)' }}>
-              {bets.length === 0
-                ? 'No bets logged yet. Import from SportyBet or add manually!'
-                : `No ${filter.toLowerCase()} bets found.`}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              {filtered.map(bet => <BetRow key={bet.id} bet={bet} onResult={updateRes} onDelete={deleteBet} />)}
-            </div>
-          )}
+      {/* History */}
+      {bets.length === 0 ? (
+        <div className="log-empty">
+          <div style={{ width: 52, height: 52, borderRadius: 14, background: 'var(--bg-card-hi)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}><IconLog size={24} /></div>
+          <h2 style={{ margin: '14px 0 0', fontSize: 18, fontWeight: 600 }}>No bets logged yet</h2>
+          <p style={{ margin: '6px auto 0', maxWidth: 320, fontSize: 14, lineHeight: '20px', color: 'var(--muted)' }}>Build a ticket on Matches, then tap <strong style={{ color: 'var(--white)' }}>Log bet</strong> in your slip. It will settle itself when the games finish.</p>
+          <Link to="/analyzer" className="btn-accent" style={{ marginTop: 18, textDecoration: 'none' }}>Build a ticket</Link>
+          <button className="btn-ghost" style={{ marginTop: 8, border: 0, height: 40 }} onClick={() => setFormOpen(true)}>or log one manually</button>
         </div>
-      </div>
+      ) : filtered.length === 0 ? (
+        <p style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 14 }}>No {filter === 'Win' ? 'won' : filter === 'Loss' ? 'lost' : 'pending'} bets.</p>
+      ) : (
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {filtered.map(bet => <BetCard key={bet.id} bet={bet} onResult={setResult} onDelete={remove} onEdit={() => setEditing(bet)} />)}
+        </ol>
+      )}
+
+      {editing && <EditBet bet={editing} onClose={() => setEditing(null)} onSave={patch => { updateBet(editing.id, patch); setEditing(null); notify('Bet updated.'); }} />}
+
+      {toast && (
+        <div className="toast" role="status" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          {toast.msg}
+          {toast.action && <button onClick={toast.action.run} style={{ background: 'none', border: 0, color: '#4B6200', fontWeight: 700, fontSize: 14, cursor: 'pointer', padding: 0 }}>{toast.action.label}</button>}
+        </div>
+      )}
     </div>
   );
 }
 
-// ── LegLine: one leg of a logged ticket, with its settled result ──
-const LEG_STATUS = {
-  won:     { mark: '✓', color: 'var(--win)',     text: 'Won' },
-  lost:    { mark: '✗', color: 'var(--loss)',    text: 'Lost' },
-  void:    { mark: '–', color: 'var(--muted)',   text: 'Void (postponed or cancelled)' },
-  manual:  { mark: '?', color: 'var(--pending)', text: 'Check this one yourself' },
-  pending: { mark: '○', color: 'var(--muted)',   text: 'Not finished' },
-};
-function LegLine({ leg }) {
-  const st = LEG_STATUS[leg.status] || LEG_STATUS.pending;
+// ── Stat ───────────────────────────────────────────────────────
+function Stat({ label, value, sub, tone, big }) {
+  const color = tone === 'win' ? 'var(--win)' : tone === 'loss' ? 'var(--loss)' : tone === 'pending' ? 'var(--pending)' : 'var(--white)';
   return (
-    <li style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: '0.78rem', color: 'var(--soft-dim)', minWidth: 0 }}>
-      <span title={st.text} aria-label={st.text} style={{ color: st.color, fontWeight: 700, width: 12, flex: 'none' }}>{st.mark}</span>
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {leg.home} v {leg.away}: <strong style={{ fontWeight: 600, color: 'var(--white)' }}>{leg.label}</strong> @{(+leg.odds).toFixed(2)}
-      </span>
-      {leg.score && <span className="num" style={{ marginLeft: 'auto', flex: 'none', color: 'var(--muted)' }}>{leg.score}</span>}
+    <div className={`stat${big ? ' big' : ''}`}>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{label}</div>
+      <div className="num" style={{ fontSize: big ? 26 : 20, fontWeight: 600, color, marginTop: 2, letterSpacing: '-0.02em' }}>{value}</div>
+      {sub && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+}
+
+// ── BetCard ────────────────────────────────────────────────────
+const STATUS_UI = {
+  won:     { label: 'Won',        color: 'var(--win)' },
+  lost:    { label: 'Lost',       color: 'var(--loss)' },
+  void:    { label: 'Void (postponed or cancelled)', color: 'var(--muted)' },
+  manual:  { label: 'Check this one yourself', color: 'var(--pending)' },
+  pending: { label: 'Not finished', color: 'var(--muted)' },
+};
+function LegMark({ s }) {
+  if (s === 'won')  return <span className="leg-mark" style={{ background: 'var(--win)', color: '#0E1113' }}><IconCheck size={11} /></span>;
+  if (s === 'lost') return <span className="leg-mark" style={{ background: 'var(--loss)', color: '#0E1113' }}><IconX size={11} /></span>;
+  if (s === 'void') return <span className="leg-mark" style={{ background: '#2E353B', color: 'var(--soft-dim)', fontSize: 13, fontWeight: 700 }}>–</span>;
+  if (s === 'manual') return <span className="leg-mark" style={{ border: '2px solid var(--pending)', color: 'var(--pending)', fontSize: 11, fontWeight: 700 }}>?</span>;
+  return <span className="leg-mark" style={{ border: '2px solid #3A4248' }} />;
+}
+
+function BetCard({ bet, onResult, onDelete, onEdit }) {
+  const [open, setOpen] = useState(bet.result === 'Pending');
+  const ret = bet.odds * bet.stake;
+  const pnl = bet.result === 'Win' ? ret - bet.stake : bet.result === 'Loss' ? -bet.stake : null;
+  const structured = bet.legs?.length > 0;
+  const legs = structured ? bet.legs : legacyLegs(bet.selections).map(label => ({ label }));
+  const tone = bet.result === 'Win' ? 'var(--win)' : bet.result === 'Loss' ? 'var(--loss)' : 'var(--pending)';
+  const resultLabel = bet.result === 'Win' ? 'Won' : bet.result === 'Loss' ? 'Lost' : 'Pending';
+
+  return (
+    <li className="bet-card">
+      <button className="bet-head" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="result-pill" style={{ color: tone, borderColor: tone }}>{resultLabel}</span>
+            <span style={{ fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bet.description}</span>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
+            {niceDate(bet.date)}{bet.bookmaker ? ` · ${bet.bookmaker}` : ''}{bet.bookingCode ? ` · code ${bet.bookingCode}` : ''}
+            {bet.result === 'Pending' && structured && <> · <span style={{ color: 'var(--soft-dim)' }}>{progressText(legs)}</span></>}
+            {bet.autoSettled && <> · settled from results</>}
+            {bet.placedOdds && bet.placedOdds !== bet.odds && <> · was {(+bet.placedOdds).toFixed(2)}×, void leg dropped</>}
+          </div>
+        </div>
+        <div style={{ textAlign: 'right', flex: 'none' }}>
+          <div className="num" style={{ fontSize: 17, fontWeight: 600, color: pnl == null ? 'var(--white)' : pnl >= 0 ? 'var(--win)' : 'var(--loss)' }}>
+            {pnl == null ? money(ret) : `${pnl >= 0 ? '+' : '−'}${money(Math.abs(pnl))}`}
+          </div>
+          <div className="num" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{money(bet.stake)} at {(+bet.odds).toFixed(2)}×</div>
+        </div>
+        <span style={{ color: 'var(--muted)', display: 'flex', alignSelf: 'center' }}><IconChevron up={open} /></span>
+      </button>
+
+      {open && (
+        <div className="bet-body">
+          <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {legs.map((l, i) => {
+              const s = structured ? (l.status || 'pending') : null;
+              return (
+                <li key={i} className="bet-leg">
+                  {structured ? <LegMark s={s} /> : <span className="leg-mark" style={{ border: '2px solid #3A4248' }} />}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>{l.label}</div>
+                    {l.home && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{l.home} v {l.away}{s && STATUS_UI[s]?.label ? <span style={{ color: STATUS_UI[s].color }}> · {STATUS_UI[s].label}</span> : null}</div>}
+                  </div>
+                  <div style={{ textAlign: 'right', flex: 'none' }}>
+                    {l.odds > 0 && <div className="num" style={{ fontSize: 14, fontWeight: 600 }}>{l.estimated ? '≈' : ''}{(+l.odds).toFixed(2)}</div>}
+                    {l.score && <div className="num" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>FT {l.score}</div>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="bet-actions">
+            <label style={{ fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>Result
+              <select value={bet.result} onChange={e => onResult(bet, e.target.value)} className="form-input" style={{ width: 'auto', height: 36, padding: '0 10px', color: tone, fontWeight: 600 }}>
+                <option value="Pending">Pending</option><option value="Win">Won</option><option value="Loss">Lost</option>
+              </select>
+            </label>
+            <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+              <button className="btn-ghost" style={{ height: 36, fontSize: 13 }} onClick={onEdit}>Edit</button>
+              <button className="btn-ghost" style={{ height: 36, fontSize: 13, color: 'var(--loss)' }} onClick={() => onDelete(bet)}>Remove</button>
+            </div>
+          </div>
+          {!structured && <p className="hint" style={{ margin: '8px 0 0' }}>Logged by hand, so set the result yourself when it's done.</p>}
+        </div>
+      )}
     </li>
   );
 }
 
-// ── BetRow ─────────────────────────────────────────────────────
-function BetRow({ bet, onResult, onDelete }) {
-  const resultColor = bet.result === 'Win' ? 'var(--win)' : bet.result === 'Loss' ? 'var(--loss)' : 'var(--pending)';
-  const ret = (bet.odds * bet.stake).toFixed(2);
-  const pnl = bet.result === 'Win'  ? (bet.odds * bet.stake - bet.stake).toFixed(2)
-            : bet.result === 'Loss' ? (-bet.stake).toFixed(2) : '—';
-
+// ── EditBet ────────────────────────────────────────────────────
+function EditBet({ bet, onClose, onSave }) {
+  const [f, setF] = useState({ description: bet.description || '', stake: String(bet.stake ?? ''), odds: String(bet.odds ?? ''), date: bet.date || localDate(), bookingCode: bet.bookingCode || '' });
+  const [err, setErr] = useState('');
+  const set = e => setF(x => ({ ...x, [e.target.name]: e.target.value }));
+  useEffect(() => {
+    const onKey = e => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const save = e => {
+    e.preventDefault();
+    const stake = parseFloat(f.stake), odds = parseFloat(f.odds);
+    if (!f.description.trim()) return setErr('Give the bet a name.');
+    if (!(stake > 0) || !(odds >= 1)) return setErr('Stake and odds must be numbers.');
+    onSave({ description: f.description.trim(), stake, odds, date: f.date, bookingCode: f.bookingCode.trim() });
+  };
   return (
-    <div className="card-sm animate-in" style={{ borderLeft: `3px solid ${resultColor}` }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: '0.25rem',
-                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {bet.description}
+    <>
+      <div className="picker-backdrop" onClick={onClose} />
+      <section className="picker" role="dialog" aria-modal="true" aria-label="Edit bet">
+        <form onSubmit={save} style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Edit bet</h2>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><IconX /></button>
           </div>
-          {bet.legs?.length > 0 ? (
-            <ul style={{ listStyle: 'none', margin: '0 0 0.4rem', padding: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {bet.legs.map((l, i) => <LegLine key={i} leg={l} />)}
-            </ul>
-          ) : bet.selections && (
-            <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginBottom: '0.35rem', lineHeight: 1.5 }}>
-              {bet.selections.split('|').map((s, i) => (
-                <span key={i} style={{ display: 'inline-block', background: 'var(--bg-input)',
-                                       borderRadius: 4, padding: '0.1rem 0.4rem', margin: '0.1rem',
-                                       color: 'var(--soft-dim)' }}>
-                  {s.trim()}
-                </span>
-              ))}
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: '1rem', fontSize: '0.78rem', color: 'var(--muted)', flexWrap: 'wrap' }}>
-            <span>📅 {bet.date}</span>
-            <span>📊 {bet.odds}x{bet.placedOdds && bet.placedOdds !== bet.odds ? ` (was ${bet.placedOdds}x, void leg dropped)` : ''}</span>
-            {bet.autoSettled && <span title="Settled from the ESPN full-time score">⚡ Auto-settled</span>}
-            <span>💵 K{bet.stake}</span>
-            <span>💰 Return: <strong style={{ color: 'var(--teal)' }}>K{ret}</strong></span>
-            {bet.result !== 'Pending' && (
-              <span>P&L:{' '}
-                <strong style={{ color: parseFloat(pnl) >= 0 ? 'var(--win)' : 'var(--loss)' }}>
-                  {parseFloat(pnl) >= 0 ? '+' : ''}K{pnl}
-                </strong>
-              </span>
-            )}
+          <div className="form-field"><label htmlFor="e-desc">Name</label><input id="e-desc" name="description" value={f.description} onChange={set} className="form-input" /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
+            <div className="form-field"><label htmlFor="e-stake">Stake (K)</label><input id="e-stake" name="stake" inputMode="decimal" value={f.stake} onChange={set} className="form-input" /></div>
+            <div className="form-field"><label htmlFor="e-odds">Total odds</label><input id="e-odds" name="odds" inputMode="decimal" value={f.odds} onChange={set} className="form-input" /></div>
           </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'flex-end', flexShrink: 0 }}>
-          <select value={bet.result} onChange={e => onResult(bet.id, e.target.value)}
-            className="form-input"
-            style={{ width: 'auto', minWidth: 110, padding: '0.35rem 0.65rem', fontSize: '0.82rem',
-              color: bet.result === 'Win' ? 'var(--win)' : bet.result === 'Loss' ? 'var(--loss)' : 'var(--pending)',
-              fontWeight: 600 }}>
-            {['Pending', 'Win', 'Loss'].map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-          <button className="btn btn-danger" style={{ fontSize: '0.72rem', padding: '0.25rem 0.65rem' }}
-            onClick={() => onDelete(bet.id)}>
-            🗑 Remove
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── QuickStat ──────────────────────────────────────────────────
-function QuickStat({ label, value, icon, color }) {
-  return (
-    <div className="card-sm" style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: '1.2rem', marginBottom: '0.25rem' }}>{icon}</div>
-      <div style={{ fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: '1.15rem', color: color || 'var(--white)' }}>
-        {value}
-      </div>
-      <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: '0.2rem' }}>{label}</div>
-    </div>
+          <div className="form-field"><label htmlFor="e-code">Booking code</label><input id="e-code" name="bookingCode" value={f.bookingCode} onChange={set} placeholder="From the betting site, optional" className="form-input" autoCapitalize="characters" /></div>
+          <div className="form-field"><label htmlFor="e-date">Date</label><input id="e-date" name="date" type="date" value={f.date} onChange={set} className="form-input" /></div>
+          <p className="hint" style={{ margin: 0 }}>Use the odds the betting site actually gave you, so your P&amp;L is right.</p>
+          {err && <div role="alert" style={{ color: 'var(--loss)', fontSize: 13 }}>{err}</div>}
+          <button type="submit" className="btn-accent">Save changes</button>
+        </form>
+      </section>
+    </>
   );
 }
