@@ -11,6 +11,7 @@ const NAV = [
 // Desktop: left rail with quick stats. Phone: fixed bottom tab bar.
 export default function Sidebar() {
   const { stats } = useBets();
+  const none = stats.total === 0;
   const cls = ({ isActive }) => (isActive ? 'active' : '');
   const badge = (label) => label === 'Bet log' && stats.pending > 0
     ? <span className="nav-badge">{stats.pending}</span> : null;
@@ -28,9 +29,9 @@ export default function Sidebar() {
         </nav>
         <section className="rail-stats" aria-label="Quick stats">
           <h2>Your record</h2>
-          <StatRow label="Win rate" value={`${stats.winRate}%`} good={parseFloat(stats.winRate) >= 50} />
-          <StatRow label="ROI"      value={`${stats.roi}%`}     good={parseFloat(stats.roi) >= 0} />
-          <StatRow label="P&L"      value={`K${stats.profit}`}  good={parseFloat(stats.profit) >= 0} />
+          <StatRow label="Win rate" value={`${stats.winRate}%`} good={none ? undefined : parseFloat(stats.winRate) >= 50} />
+          <StatRow label="ROI"      value={`${stats.roi}%`}     good={none ? undefined : parseFloat(stats.roi) >= 0} />
+          <StatRow label="P&L"      value={`K${stats.profit}`}  good={none ? undefined : parseFloat(stats.profit) >= 0} />
           <StatRow label="Tickets"  value={stats.total} />
         </section>
       </aside>

@@ -578,7 +578,7 @@ const DAYS = [
   { off:1,  label:'Tomorrow' },
   { off:2 }, { off:3 },
 ];
-const dayLabel = d => d.label || (() => { const x = new Date(); x.setDate(x.getDate() + d.off); return x.toLocaleDateString([], { weekday:'short', day:'numeric' }); })();
+const dayLabel = d => d.label || (() => { const x = new Date(); x.setDate(x.getDate() + d.off); return `${x.toLocaleDateString([], { weekday:'short' })} ${x.getDate()}`; })();
 
 function Toast({ msg }) { return msg ? <div className="toast" role="status">{msg}</div> : null; }
 
@@ -679,8 +679,8 @@ export default function AnalyzerPage() {
     <div style={{ color:'var(--white)' }}>
       <div className="analyzer-grid">
         <div style={{ minWidth:0 }}>
-          <header style={{ display:'flex', flexWrap:'wrap', alignItems:'center', justifyContent:'space-between', gap:12 }}>
-            <div>
+          <header style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12 }}>
+            <div style={{ minWidth:0 }}>
               <div className="brand mobile-brand">Parlay<span>Analyzer</span></div>
               <h1 style={{ margin:0, fontSize:26, fontWeight:700, letterSpacing:'-0.02em' }}>{heading}</h1>
               <div style={{ fontSize:13, color:'var(--muted)', marginTop:4, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
