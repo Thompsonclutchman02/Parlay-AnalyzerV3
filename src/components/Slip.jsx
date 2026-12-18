@@ -106,7 +106,7 @@ async function ticketImage(bets, total, stake) {
 }
 
 // ── Slip body (shared by desktop panel and phone sheet) ───────────────────
-function SlipBody({ bets, onRemove, onClear, notify }) {
+function SlipBody({ bets, onRemove, onClear, notify, onEdit }) {
   const [stake, setStake] = useState(() => {
     try { return localStorage.getItem(STAKE_KEY) || '50'; } catch { return '50'; }
   });
@@ -215,13 +215,16 @@ function SlipBody({ bets, onRemove, onClear, notify }) {
     <>
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {bets.map((b, i) => (
-          <li key={`${b.matchId}-${b.betType}`} className="leg">
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.home} v {b.away}</div>
-              <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>{b.label}</div>
-            </div>
-            <span className="num" style={{ fontSize: 12, color: b.confidence >= 70 ? 'var(--accent)' : 'var(--warn)' }}>{b.confidence}%</span>
-            <span className="num" style={{ fontSize: 16, fontWeight: 600, minWidth: 44, textAlign: 'right' }} title={b.estimated ? 'Model estimate. Check the real price on SportyBet.' : undefined}>{oddsTxt(b)}</span>
+          <li key={`${b.matchId}-${b.betType}`} className="leg" style={{ padding: 0, gap: 0 }}>
+            <button className="leg-edit" onClick={() => onEdit?.(i)} aria-label={`Change pick ${i + 1}: ${b.label}, ${b.home} v ${b.away}`}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.home} v {b.away}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>{b.label}</div>
+                <div className="leg-hint">Tap to change</div>
+              </div>
+              <span className="num" style={{ fontSize: 12, color: b.confidence >= 70 ? 'var(--accent)' : 'var(--warn)' }}>{b.confidence}%</span>
+              <span className="num" style={{ fontSize: 16, fontWeight: 600, minWidth: 44, textAlign: 'right' }} title={b.estimated ? 'Model estimate. Check the real price on SportyBet.' : undefined}>{oddsTxt(b)}</span>
+            </button>
             <button className="icon-btn" style={{ width: 32, height: 32, border: 0 }} aria-label={`Remove ${b.label}, ${b.home} v ${b.away}`} onClick={() => onRemove(i)}><IconX /></button>
           </li>
         ))}
@@ -306,8 +309,9 @@ export function SlipSheet({ open, setOpen, ...props }) {
     if (!open) return;
     const onKey = e => e.key === 'Escape' && setOpen(false);
     document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
   }, [open, setOpen]);
 
   const down = e => { drag.current = { y: e.clientY, t: performance.now() }; e.currentTarget.setPointerCapture(e.pointerId); };

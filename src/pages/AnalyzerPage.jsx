@@ -766,6 +766,15 @@ export default function AnalyzerPage() {
   const isPicked = (matchId, type) => bets.some(b => b.matchId === matchId && b.betType === type);
   const pickFor = matchId => bets.find(b => b.matchId === matchId);
   const [pickerMatch, setPickerMatch] = useState(null);
+  const [editIdx, setEditIdx] = useState(null);   // slip leg being changed
+  const legOf = (match, rec) => ({ matchId:match.id, home:match.home, away:match.away, betType:rec.type, label:rec.label, confidence:rec.confidence, odds:rec.odds, estimated:rec.estimated, date:match.date });
+  const replaceLeg = (i, match, rec) => setBets(prev => prev.map((b, j) => (j === i ? legOf(match, rec) : b)));
+  const editLeg = i => {
+    const m = matches.find(x => x.id === bets[i]?.matchId);
+    if (!m) return notify('Switch to that match’s day to change this pick.');
+    setEditIdx(i); setPickerMatch(m);
+  };
+  const closePicker = () => { setPickerMatch(null); setEditIdx(null); };
   const togglePick = (match, rec) => setBets(prev => {
     if (prev.some(b => b.matchId === match.id && b.betType === rec.type)) return prev.filter(b => !(b.matchId === match.id && b.betType === rec.type));
     // One pick per match keeps tickets valid on SportyBet
@@ -795,7 +804,14 @@ export default function AnalyzerPage() {
     return out;
   })();
 
-  const slipProps = { bets, onRemove: i => setBets(prev => prev.filter((_, j) => j !== i)), onClear: () => setBets([]), notify };
+  const slipProps = { bets, onRemove: i => setBets(prev => prev.filter((_, j) => j !== i)), onClear: () => setBets([]), notify, onEdit: editLeg };
+  // Other matches that could replace the leg being edited: best pick each, most likely first
+  const swaps = editIdx == null ? [] : matches
+    .filter(m => !m.isCompleted && !m.isLive && !bets.some(b => b.matchId === m.id))
+    .map(m => ({ match: m, pick: smartPick(m).pick }))
+    .filter(x => x.pick)
+    .sort((a, b) => b.pick.confidence - a.pick.confidence)
+    .slice(0, 8);
   const heading = activeOff === 0 ? 'Today' : activeOff !== undefined ? dayLabel(DAYS.find(d => d.off === activeOff)) : 'Selected dates';
 
   return (
@@ -901,8 +917,17 @@ export default function AnalyzerPage() {
       </div>
       <SlipSheet open={sheetOpen} setOpen={setSheetOpen} {...slipProps} />
       {pickerMatch && <MarketPicker match={pickerMatch} isPicked={isPicked}
-        onToggle={(m, mk) => { const adding = !isPicked(m.id, mk.type); togglePick(m, mk); if (adding) { setPickerMatch(null); notify(`Added ${mk.label}`); } }}
-        onClose={() => setPickerMatch(null)} />}
+        editing={editIdx != null} swaps={swaps}
+        onSwap={(m, pick) => { replaceLeg(editIdx, m, pick); closePicker(); notify(`Swapped in ${m.home} v ${m.away}: ${pick.label}`); }}
+        onToggle={(m, mk) => {
+          if (editIdx != null) {
+            if (!isPicked(m.id, mk.type)) { replaceLeg(editIdx, m, mk); notify(`Changed to ${mk.label}`); }
+            return closePicker();
+          }
+          const adding = !isPicked(m.id, mk.type); togglePick(m, mk);
+          if (adding) { closePicker(); notify(`Added ${mk.label}`); }
+        }}
+        onClose={closePicker} />}
       <Toast msg={toast} />
     </div>
   );

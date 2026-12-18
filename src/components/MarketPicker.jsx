@@ -5,7 +5,7 @@ import { IconX, IconPlus, IconCheck } from './Icons';
 const chanceColor = c => (c >= 70 ? 'var(--accent)' : c >= 50 ? 'var(--warn)' : 'var(--loss)');
 
 // Every market for one match, with the model's chance of landing.
-export default function MarketPicker({ match, isPicked, onToggle, onClose }) {
+export default function MarketPicker({ match, isPicked, onToggle, onClose, editing, swaps = [], onSwap }) {
   const panel = useRef(null);
   const markets = allMarkets(match);
   const suggested = match.recs?.[0]?.type;
@@ -13,9 +13,10 @@ export default function MarketPicker({ match, isPicked, onToggle, onClose }) {
   useEffect(() => {
     const onKey = e => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     panel.current?.querySelector('button')?.focus();
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
   }, [onClose]);
 
   return (
@@ -26,7 +27,7 @@ export default function MarketPicker({ match, isPicked, onToggle, onClose }) {
           <div style={{ flex:1, minWidth:0 }}>
             <h2 style={{ margin:0, fontSize:18, fontWeight:700, letterSpacing:'-0.02em' }}>{match.home} <span style={{ color:'var(--muted)', fontWeight:400 }}>v</span> {match.away}</h2>
             <p style={{ margin:'4px 0 0', fontSize:13, lineHeight:'18px', color:'var(--muted)' }}>
-              Chance = how often our model expects this pick to land.
+              {editing ? 'Pick a different market for this match, or swap the match below. ' : ''}Chance = how often our model expects this pick to land.
               {match.isLive && <span style={{ color:'var(--warn)' }}> Chances are pre-match and don't account for the live score.</span>}
             </p>
           </div>
@@ -73,8 +74,33 @@ export default function MarketPicker({ match, isPicked, onToggle, onClose }) {
               </section>
             );
           })}
+          {editing && swaps.length > 0 && (
+            <section style={{ marginTop:16 }}>
+              <h3 style={{ margin:0, padding:'10px 6px 6px', fontSize:12, fontWeight:600, color:'var(--muted)' }}>Or swap this match for another</h3>
+              <ul style={{ listStyle:'none', margin:0, padding:0, display:'flex', flexDirection:'column', gap:6 }}>
+                {swaps.map(({ match: m, pick }) => (
+                  <li key={m.id}>
+                    <button className="mk-row" onClick={() => onSwap(m, pick)}>
+                      <div style={{ flex:1, minWidth:0, textAlign:'left' }}>
+                        <div style={{ fontSize:12, color:'var(--muted)', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{m.home} v {m.away}</div>
+                        <div style={{ fontSize:15, fontWeight:600, marginTop:2 }}>{pick.label}</div>
+                        <div style={{ display:'flex', alignItems:'center', gap:8, marginTop:7 }}>
+                          <span className="bar" style={{ maxWidth:120 }}><i style={{ width:`${pick.confidence}%`, background:chanceColor(pick.confidence) }} /></span>
+                          <span className="num" style={{ fontSize:13 }}>{pick.confidence}% chance</span>
+                        </div>
+                      </div>
+                      <div style={{ textAlign:'right', flex:'none' }}>
+                        <div className="num" style={{ fontSize:17, fontWeight:600 }}>{pick.estimated ? '≈' : ''}{(+pick.odds).toFixed(2)}</div>
+                        <div className="mk-add">Swap in</div>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p style={{ margin:'14px 6px 0', fontSize:12, lineHeight:'17px', color:'var(--muted)' }}>
-            One pick per match: adding another market here replaces this match's current pick. Good value marks a bookmaker price that pays more than its chance suggests.
+            {editing ? 'Your other picks stay as they are. ' : "One pick per match: adding another market here replaces this match's current pick. "}Good value marks a bookmaker price that pays more than its chance suggests.
           </p>
         </div>
       </section>

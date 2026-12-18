@@ -366,6 +366,11 @@ body {
 /* ── Slip ──────────────────────────────────────────────────────────────────── */
 .slip { background: #14181B; border: 1px solid var(--border); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .leg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #1B2024; }
+.leg-edit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 4px 10px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 12px; transition: background 150ms var(--ease-out); }
+.leg-edit:hover { background: rgba(255,255,255,0.03); }
+.leg-edit:active { transform: scale(0.99); }
+.leg-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.leg > .icon-btn { margin-right: 6px; }
 .stake-input { width: 110px; height: 44px; border-radius: 10px; border: 1px solid #3A4248; background: var(--bg); color: var(--white); font-size: 17px; padding: 0 12px; font-variant-numeric: tabular-nums; outline: none; }
 .stake-input:focus { border-color: var(--accent); }
 .slip-bar, .sheet-backdrop, .sheet { display: none; }
