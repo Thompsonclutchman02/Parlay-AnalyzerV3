@@ -1,64 +1,54 @@
 import { NavLink } from 'react-router-dom';
 import { useBets } from '../context/BetContext';
+import { IconBall, IconChart, IconLog } from './Icons';
 
 const NAV = [
-  { to: '/analyzer', icon: '🔍', label: 'Analyzer' },
-  { to: '/dashboard', icon: '📊', label: 'Dashboard' },
-  { to: '/log',       icon: '📝', label: 'Bet Log' },
+  { to: '/analyzer',  Icon: IconBall,  label: 'Matches' },
+  { to: '/log',       Icon: IconLog,   label: 'Bet log' },
+  { to: '/dashboard', Icon: IconChart, label: 'Stats' },
 ];
 
+// Desktop: left rail with quick stats. Phone: fixed bottom tab bar.
 export default function Sidebar() {
   const { stats } = useBets();
-  return (
-    <aside className="sidebar">
-      {/* Brand */}
-      <div className="sidebar-brand">
-        <div style={{ fontFamily: 'var(--font-head)', fontWeight: 800, fontSize: '1.25rem', color: 'var(--white)', letterSpacing: '-0.02em' }}>
-          ⚽ Parlay
-          <span style={{ color: 'var(--teal)' }}>Analyzer</span>
-        </div>
-        <div className="sidebar-tagline">Match data · parlay builder · bet log</div>
-      </div>
+  const cls = ({ isActive }) => (isActive ? 'active' : '');
+  const badge = (label) => label === 'Bet log' && stats.pending > 0
+    ? <span className="nav-badge">{stats.pending}</span> : null;
 
-      {/* Nav links */}
-      <nav className="sidebar-menu">
-        {NAV.map(({ to, icon, label }) => (
-          <NavLink key={to} to={to} style={({ isActive }) => ({
-            display: 'flex', alignItems: 'center', gap: '0.75rem',
-            padding: '0.65rem 0.9rem', borderRadius: 'var(--radius)',
-            fontWeight: isActive ? 600 : 400,
-            color: isActive ? 'var(--white)' : 'var(--soft-dim)',
-            background: isActive ? 'var(--blue)' : 'transparent',
-            transition: 'var(--transition)',
-          })}>
-            <span style={{ fontSize: '1rem' }}>{icon}</span>
-            <span>{label}</span>
-            {label === 'Bet Log' && stats.pending > 0 && (
-              <span style={{ marginLeft: 'auto', background: 'var(--pending)', color: '#000', borderRadius: '20px', fontSize: '0.7rem', padding: '0.1rem 0.5rem', fontWeight: 700 }}>
-                {stats.pending}
-              </span>
-            )}
+  return (
+    <>
+      <aside className="rail">
+        <div className="brand">Parlay<span>Analyzer</span></div>
+        <nav aria-label="Main" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {NAV.map(({ to, Icon, label }) => (
+            <NavLink key={to} to={to} className={a => `nav-link ${cls(a)}`}>
+              <Icon size={18} /><span>{label}</span>{badge(label)}
+            </NavLink>
+          ))}
+        </nav>
+        <section className="rail-stats" aria-label="Quick stats">
+          <h2>Your record</h2>
+          <StatRow label="Win rate" value={`${stats.winRate}%`} good={parseFloat(stats.winRate) >= 50} />
+          <StatRow label="ROI"      value={`${stats.roi}%`}     good={parseFloat(stats.roi) >= 0} />
+          <StatRow label="P&L"      value={`K${stats.profit}`}  good={parseFloat(stats.profit) >= 0} />
+          <StatRow label="Tickets"  value={stats.total} />
+        </section>
+      </aside>
+
+      <nav className="tabbar" aria-label="Main">
+        {NAV.map(({ to, Icon, label }) => (
+          <NavLink key={to} to={to} className={cls}>
+            <Icon size={22} /><span>{label}</span>{badge(label)}
           </NavLink>
         ))}
       </nav>
-
-      {/* Quick stats */}
-      <div className="sidebar-stats">
-        <div style={{ fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.25rem' }}>Quick Stats</div>
-        <StatRow label="Win Rate"  value={`${stats.winRate}%`} color={parseFloat(stats.winRate) >= 50 ? 'var(--win)' : 'var(--loss)'} />
-        <StatRow label="ROI"       value={`${stats.roi}%`}     color={parseFloat(stats.roi) >= 0 ? 'var(--win)' : 'var(--loss)'} />
-        <StatRow label="P&L"       value={`K${stats.profit}`}  color={parseFloat(stats.profit) >= 0 ? 'var(--win)' : 'var(--loss)'} />
-        <StatRow label="Total Bets" value={stats.total}         color="var(--soft-dim)" />
-      </div>
-    </aside>
+    </>
   );
 }
 
-function StatRow({ label, value, color }) {
+function StatRow({ label, value, good }) {
+  const color = good === undefined ? 'var(--soft-dim)' : good ? 'var(--win)' : 'var(--loss)';
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{label}</span>
-      <span style={{ fontSize: '0.85rem', fontWeight: 600, color }}>{value}</span>
-    </div>
+    <div className="rail-stat"><span>{label}</span><strong style={{ color }}>{value}</strong></div>
   );
 }

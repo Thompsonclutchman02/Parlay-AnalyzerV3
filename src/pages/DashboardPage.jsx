@@ -92,11 +92,11 @@ export default function DashboardPage() {
               <ChartTitle>Cumulative P&L</ChartTitle>
               <ResponsiveContainer width="100%" height={220}>
                 <LineChart data={cumulativeData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#383838" />
-                  <XAxis dataKey="bet" tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#6b6b6b', fontSize: 11 }} tickFormatter={v => `K${v}`} />
-                  <Tooltip contentStyle={{ background: '#2c2c2c', border: '1px solid #383838', borderRadius: 8 }} labelStyle={{ color: '#bbcde5' }} formatter={v => [`K${v}`, 'P&L']} />
-                  <Line type="monotone" dataKey="pnl" stroke="#639fab" strokeWidth={2.5} dot={{ fill: '#639fab', r: 3 }} activeDot={{ r: 5 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#22282D" />
+                  <XAxis dataKey="bet" tick={{ fill: '#8B959E', fontSize: 11 }} />
+                  <YAxis tick={{ fill: '#8B959E', fontSize: 11 }} tickFormatter={v => `K${v}`} />
+                  <Tooltip contentStyle={{ background: '#161A1D', border: '1px solid #2E353B', borderRadius: 8 }} labelStyle={{ color: '#ECEFF1' }} formatter={v => [`K${v}`, 'P&L']} />
+                  <Line type="monotone" dataKey="pnl" stroke="#C6F432" strokeWidth={2.5} dot={{ fill: '#C6F432', r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -108,11 +108,11 @@ export default function DashboardPage() {
               <ChartTitle>Monthly Results</ChartTitle>
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={monthlyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#383838" />
-                  <XAxis dataKey="month" tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: '#2c2c2c', border: '1px solid #383838', borderRadius: 8 }} labelStyle={{ color: '#bbcde5' }} />
-                  <Legend wrapperStyle={{ color: '#8fadc8', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#22282D" />
+                  <XAxis dataKey="month" tick={{ fill: '#8B959E', fontSize: 11 }} />
+                  <YAxis tick={{ fill: '#8B959E', fontSize: 11 }} />
+                  <Tooltip contentStyle={{ background: '#161A1D', border: '1px solid #2E353B', borderRadius: 8 }} labelStyle={{ color: '#ECEFF1' }} />
+                  <Legend wrapperStyle={{ color: '#AEB7BF', fontSize: 12 }} />
                   <Bar dataKey="wins"   fill="#4caf7d" name="Wins"   radius={[4,4,0,0]} />
                   <Bar dataKey="losses" fill="#e05c5c" name="Losses" radius={[4,4,0,0]} />
                 </BarChart>
@@ -129,7 +129,7 @@ export default function DashboardPage() {
                   <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={3} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={{ stroke: '#555' }}>
                     {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
-                  <Tooltip contentStyle={{ background: '#2c2c2c', border: '1px solid #383838', borderRadius: 8 }} />
+                  <Tooltip contentStyle={{ background: '#161A1D', border: '1px solid #2E353B', borderRadius: 8 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -141,10 +141,10 @@ export default function DashboardPage() {
               <ChartTitle>Monthly Profit/Loss</ChartTitle>
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={monthlyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#383838" />
-                  <XAxis dataKey="month" tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#6b6b6b', fontSize: 11 }} tickFormatter={v => `K${v}`} />
-                  <Tooltip contentStyle={{ background: '#2c2c2c', border: '1px solid #383838', borderRadius: 8 }} formatter={v => [`K${v}`, 'Profit']} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#22282D" />
+                  <XAxis dataKey="month" tick={{ fill: '#8B959E', fontSize: 11 }} />
+                  <YAxis tick={{ fill: '#8B959E', fontSize: 11 }} tickFormatter={v => `K${v}`} />
+                  <Tooltip contentStyle={{ background: '#161A1D', border: '1px solid #2E353B', borderRadius: 8 }} formatter={v => [`K${v}`, 'Profit']} />
                   <Bar dataKey="profit" name="Profit" radius={[4,4,0,0]}
                     fill="#1c5d99"
                     label={false}>
@@ -162,10 +162,10 @@ export default function DashboardPage() {
             <ChartTitle>Odds Distribution</ChartTitle>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={oddsData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#383838" />
-                <XAxis dataKey="range" tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                <YAxis tick={{ fill: '#6b6b6b', fontSize: 11 }} />
-                <Tooltip contentStyle={{ background: '#2c2c2c', border: '1px solid #383838', borderRadius: 8 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#22282D" />
+                <XAxis dataKey="range" tick={{ fill: '#8B959E', fontSize: 11 }} />
+                <YAxis tick={{ fill: '#8B959E', fontSize: 11 }} />
+                <Tooltip contentStyle={{ background: '#161A1D', border: '1px solid #2E353B', borderRadius: 8 }} />
                 <Bar dataKey="count" fill="#1c5d99" name="Bets" radius={[4,4,0,0]} />
               </BarChart>
             </ResponsiveContainer>
