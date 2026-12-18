@@ -381,7 +381,7 @@ body {
 }
 @media (max-width: 768px) {
   .app-shell { flex-direction: column; }
-  .main-content { padding: 14px 12px 160px; }
+  .main-content { padding: calc(14px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 160px calc(12px + env(safe-area-inset-left)); }
   .rail { display: none; }
   .mobile-brand { display: block; }
   .tabbar {
@@ -420,3 +420,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+/* Full-screen (home-screen) mode: keep scrolled content from showing under the clock */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 1500; pointer-events: none; }
