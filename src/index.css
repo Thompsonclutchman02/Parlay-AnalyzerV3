@@ -311,6 +311,8 @@ body {
   transition: background 150ms var(--ease-out), transform 120ms var(--ease-out);
 }
 .btn-ghost:hover { background: var(--bg-card-hi); }
+.btn-ghost:disabled { color: var(--accent); border-color: var(--border-hi); cursor: default; transform: none; }
+.btn-accent:disabled svg { color: inherit; }
 .icon-btn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border-hi); background: transparent; color: var(--soft-dim); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 150ms var(--ease-out), transform 120ms var(--ease-out); }
 .icon-btn:hover { background: var(--bg-card-hi); color: var(--white); }
 .skeleton { background: linear-gradient(90deg, var(--bg-card) 0%, var(--bg-card-hi) 50%, var(--bg-card) 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: var(--radius); }
@@ -410,7 +412,8 @@ body {
   @keyframes fadeIn { from { opacity: 0; } }
 }
 @media (min-width: 769px) and (max-width: 900px) { .slip-bar { bottom: 16px; } }
-@media (max-width: 900px) { .toast { bottom: 150px; } }
+@media (max-width: 900px) { .toast { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; animation-name: toastDown; } }
+@keyframes toastDown { from { opacity: 0; transform: translate(-50%, -12px); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

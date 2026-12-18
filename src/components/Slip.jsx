@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconCopy, IconShare, IconX, IconShield, IconAlert, IconExternal } from './Icons';
+import { useBets } from '../context/BetContext';
+import { IconCopy, IconShare, IconX, IconShield, IconAlert, IconExternal, IconCheck, IconLog } from './Icons';
 
 export const ODDS_MIN = 4.0;
 export const ODDS_MAX = 9.0;
-const SPORTYBET_URL = 'https://www.sportybet.com/zm/sport/football';
 const SITE = 'parlayanalyzer-nine.vercel.app';
 const STAKE_KEY = 'parlay-analyzer-stake';
+const BOOK_KEY  = 'parlay-analyzer-bookmaker';
+const PLACED_KEY = 'parlay-analyzer-placed';
 
-// Market names as SportyBet labels them, so friends know what to tap.
+// Bookmakers friends use in Zambia. None of them accept a betslip from
+// another site, so "placing" = open the site + tick picks off one by one.
+export const BOOKMAKERS = [
+  { id: 'sportybet', name: 'SportyBet', url: 'https://www.sportybet.com/zm/sport/football' },
+  { id: 'betway',    name: 'Betway',    url: 'https://www.betway.co.zm' },
+  { id: 'betpawa',   name: 'betPawa',   url: 'https://www.betpawa.co.zm' },
+  { id: '1xbet',     name: '1xBet',     url: 'https://1xbet.com' },
+];
+const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+             set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+
+// Market names as bookmakers label them, so friends know what to tap.
 export const SPORTYBET_MARKETS = {
   home_win: '1X2 → Home',
   away_win: '1X2 → Away',
@@ -23,10 +36,16 @@ export const SPORTYBET_MARKETS = {
   under25:  'Over/Under → Under 2.5',
   over35:   'Over/Under → Over 3.5',
   under35:  'Over/Under → Under 3.5',
+  home_o05: 'Home Team Over/Under → Over 0.5',
+  home_o15: 'Home Team Over/Under → Over 1.5',
+  away_o05: 'Away Team Over/Under → Over 0.5',
+  away_o15: 'Away Team Over/Under → Over 1.5',
 };
+export const marketName = b => SPORTYBET_MARKETS[b.betType] || b.label;
+const slipKey = bets => bets.map(b => `${b.matchId}:${b.betType}`).join('|');
 
 const f2 = v => (+v || 0).toFixed(2);
-const money = v => `K${(+v || 0).toLocaleString('en-ZM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const money = v => `K${(+v || 0).toLocaleString('en-ZM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const oddsTxt = (b) => `${b.estimated ? '≈' : ''}${f2(b.odds)}`;
 
 export function slipSummary(bets) {
@@ -37,7 +56,7 @@ export function slipSummary(bets) {
 
 function slipText(bets, total, stake) {
   const legs = bets.map((s, i) =>
-    `${i + 1}. ${s.home} vs ${s.away}\n   ${s.label} · ${SPORTYBET_MARKETS[s.betType] || s.betType} @ ${oddsTxt(s)}`
+    `${i + 1}. ${s.home} vs ${s.away}\n   ${s.label} · ${marketName(s)} @ ${oddsTxt(s)}`
   ).join('\n');
   const st = stake > 0 ? `\nK${stake} returns ${money(stake * total)}` : '';
   return `My ticket · ${f2(total)}x\n\n${legs}\n${st}\n\nBuilt with ${SITE}`;
@@ -92,10 +111,34 @@ function SlipBody({ bets, onRemove, onClear, notify }) {
   const s = parseFloat(stake) || 0;
   const bump = n => setStake(String(Math.max(0, s + n)));
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(slipText(bets, total, s)); notify('Picks copied. Paste them in WhatsApp or keep them open on SportyBet.'); }
-    catch { notify('Copy failed. Long-press to select the picks instead.'); }
+  const { addBet, bets: logged } = useBets();
+  const [bookId, setBookId] = useState(() => ls.get(BOOK_KEY, 'sportybet'));
+  const book = BOOKMAKERS.find(b => b.id === bookId) || BOOKMAKERS[0];
+  const pickBook = id => { setBookId(id); ls.set(BOOK_KEY, id); };
+  const [placing, setPlacing] = useState(false);
+  const key = slipKey(bets);
+  const [ticked, setTicked] = useState(() => { try { const v = JSON.parse(ls.get(PLACED_KEY, '{}')); return v.key === key ? v.ticked : []; } catch { return []; } });
+  useEffect(() => { ls.set(PLACED_KEY, JSON.stringify({ key, ticked })); }, [key, ticked]);
+  useEffect(() => { setTicked(t => t.filter(id => bets.some(b => `${b.matchId}:${b.betType}` === id))); }, [key]); // eslint-disable-line
+  const isLogged = logged.some(b => b.slipKey === key && b.result === 'Pending');
+
+  const copyText = async (text, msg) => {
+    try { await navigator.clipboard.writeText(text); notify(msg); }
+    catch { notify('Copy failed. Long-press to select the text instead.'); }
   };
+  const copy = () => copyText(slipText(bets, total, s), 'Picks copied. Paste them in WhatsApp or keep them next to your betting app.');
+  const openBook = () => { window.open(book.url, '_blank', 'noopener'); };
+  const logBet = () => {
+    if (!s) return notify('Enter a stake first.');
+    addBet({
+      description: `${bets.length}-leg ticket · ${book.name}`,
+      selections: bets.map(b => `${b.home} v ${b.away}: ${b.label} @${f2(b.odds)}`).join(' | '),
+      odds: +f2(total), stake: s, date: new Date().toLocaleDateString('en-CA'), result: 'Pending',
+      bookmaker: book.name, slipKey: key,
+    });
+    notify('Logged in your Bet log as Pending.');
+  };
+  const tick = id => setTicked(t => (t.includes(id) ? t.filter(x => x !== id) : [...t, id]));
   const share = async () => {
     const blob = await ticketImage(bets, total, s);
     if (!blob) return notify('Could not create the image.');
@@ -122,6 +165,47 @@ function SlipBody({ bets, onRemove, onClear, notify }) {
   }
 
   const need = total < ODDS_MIN;
+
+  if (placing) {
+    const done = ticked.length;
+    return (
+      <>
+        <p style={{ margin: 0, fontSize: 13, lineHeight: '19px', color: 'var(--soft-dim)' }}>
+          {book.name} can't receive a slip from another site, so add each pick yourself. Copy the team name, search it on {book.name}, tap the market, then tick it here.
+        </p>
+        <button className="btn-accent" onClick={openBook}><IconExternal size={17} />Open {book.name}</button>
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {bets.map((b, i) => {
+            const id = `${b.matchId}:${b.betType}`, on = ticked.includes(id);
+            return (
+              <li key={id} className="leg" style={{ alignItems: 'flex-start', opacity: on ? 0.6 : 1, transition: 'opacity 200ms var(--ease-out)' }}>
+                <button onClick={() => tick(id)} aria-pressed={on} aria-label={`${on ? 'Untick' : 'Tick'} pick ${i + 1}`}
+                  style={{ width: 28, height: 28, flex: 'none', marginTop: 2, borderRadius: 8, cursor: 'pointer', border: `1.5px solid ${on ? 'var(--accent)' : '#46505A'}`, background: on ? 'var(--accent)' : 'transparent', color: 'var(--accent-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {on && <IconCheck size={14} />}
+                </button>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, textDecoration: on ? 'line-through' : 'none' }}>{b.home} v {b.away}</div>
+                  <div style={{ fontSize: 13, color: 'var(--soft-dim)', marginTop: 2 }}>{marketName(b)} <span className="num" style={{ color: 'var(--white)' }}>@ {oddsTxt(b)}</span></div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                    <button className="more-btn" onClick={() => copyText(b.home, `Copied "${b.home}". Paste it in ${book.name}'s search.`)}>Copy "{b.home}"</button>
+                    <button className="more-btn" onClick={() => copyText(b.away, `Copied "${b.away}".`)}>Copy "{b.away}"</button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <div style={{ fontSize: 13, color: 'var(--muted)' }}><span className="num" style={{ color: 'var(--white)' }}>{done} of {bets.length}</span> added on {book.name} · stake <span className="num" style={{ color: 'var(--white)' }}>K{s}</span> · returns <span className="num" style={{ color: 'var(--accent)' }}>{money(s * total)}</span></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn-ghost" style={{ flex: 1 }} onClick={() => setPlacing(false)}>Back to slip</button>
+          <button className="btn-accent" style={{ flex: 1.4 }} onClick={logBet} disabled={isLogged}>
+            {isLogged ? <><IconCheck size={16} />Logged</> : <><IconLog size={17} />Placed · log bet</>}
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -164,12 +248,23 @@ function SlipBody({ bets, onRemove, onClear, notify }) {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn-accent" style={{ flex: 1 }} onClick={copy}><IconCopy />Copy picks for SportyBet</button>
-        <button className="btn-ghost" style={{ width: 48, padding: 0 }} aria-label="Share ticket image" onClick={share}><IconShare /></button>
+      <div>
+        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>Place on</div>
+        <div className="chips" role="radiogroup" aria-label="Bookmaker">
+          {BOOKMAKERS.map(bk => (
+            <button key={bk.id} role="radio" aria-checked={bk.id === book.id} className={`chip${bk.id === book.id ? ' accent-on' : ''}`} style={{ height: 34 }} onClick={() => pickBook(bk.id)}>{bk.name}</button>
+          ))}
+        </div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--muted)' }}>
-        <a href={SPORTYBET_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4, textUnderlineOffset: 3 }}>Open SportyBet <IconExternal size={13} /></a>
+      <button className="btn-accent" onClick={() => setPlacing(true)}>Place on {book.name}</button>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8 }}>
+        <button className="btn-ghost" style={{ height: 44, fontSize: 13, padding: 0 }} onClick={copy}><IconCopy size={16} />Copy</button>
+        <button className="btn-ghost" style={{ height: 44, fontSize: 13, padding: 0 }} onClick={share}><IconShare size={16} />Share</button>
+        <button className="btn-ghost" style={{ height: 44, fontSize: 13, padding: 0 }} onClick={logBet} disabled={isLogged} aria-label={isLogged ? 'Already logged' : 'Log this bet in your Bet log'}>
+          {isLogged ? <><IconCheck size={14} />Logged</> : <><IconLog size={16} />Log bet</>}
+        </button>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <button onClick={onClear} style={{ background: 'none', border: 0, color: 'var(--muted)', cursor: 'pointer', fontSize: 12, padding: 8 }}>Clear slip</button>
       </div>
     </>

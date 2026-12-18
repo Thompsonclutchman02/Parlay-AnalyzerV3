@@ -25,7 +25,7 @@ function teamLambdas(m) {
   return { home: xg * hs / (hs + as), away: xg * as / (hs + as) };
 }
 
-export const MARKET_GROUPS = ['Result', 'Double chance', 'Goals', 'Both teams to score'];
+export const MARKET_GROUPS = ['Result', 'Double chance', 'Goals', 'Team goals', 'Both teams to score'];
 
 export function allMarkets(m) {
   const p = m.probs || {}, o = m.odds || {}, est = m.oddsEstimated || {};
@@ -66,6 +66,14 @@ export function allMarkets(m) {
 
   const lam = teamLambdas(m);
   if (lam) {
+    // Team totals: each side's goals ~ Poisson(its share of the expected total)
+    [['home', m.home, lam.home], ['away', m.away, lam.away]].forEach(([side, name, l]) => {
+      const o05 = (1 - Math.exp(-l)) * 100;
+      const o15 = (1 - Math.exp(-l) * (1 + l)) * 100;
+      add('Team goals', `${side}_o05`, `${name} over 0.5 goals`, o05, estPrice(o05), true, form);
+      add('Team goals', `${side}_o15`, `${name} over 1.5 goals`, o15, estPrice(o15), true, form);
+    });
+
     const yes = (1 - Math.exp(-lam.home)) * (1 - Math.exp(-lam.away)) * 100;
     add('Both teams to score', 'btts',    'Both teams score: Yes', yes,       estPrice(yes),       true, form);
     add('Both teams to score', 'btts_no', 'Both teams score: No',  100 - yes, estPrice(100 - yes), true, form);
