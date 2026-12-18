@@ -71,8 +71,13 @@ async function ticketImage(bets, total, stake) {
   const F = (w, s) => `${w} ${s}px Geist, system-ui, sans-serif`;
   g.fillStyle = '#0E1113'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'alphabetic';
-  g.font = F(700, 40); g.fillStyle = '#ECEFF1'; g.fillText('Parlay', 80, 120);
-  const pw = g.measureText('Parlay').width; g.fillStyle = '#C6F432'; g.fillText('Analyzer', 80 + pw, 120);
+  let lx = 80;
+  try {
+    const logo = new Image(); logo.src = '/logo.svg';
+    await logo.decode(); g.drawImage(logo, 80, 74, 60, 60); lx = 158;
+  } catch { /* logo is optional */ }
+  g.font = F(700, 40); g.fillStyle = '#ECEFF1'; g.fillText('Parlay', lx, 120);
+  const pw = g.measureText('Parlay').width; g.fillStyle = '#C6F432'; g.fillText('Analyzer', lx + pw, 120);
   g.font = F(500, 30); g.fillStyle = '#8B959E'; g.textAlign = 'right';
   g.fillText(new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), W - 80, 120);
   g.textAlign = 'left';

@@ -724,7 +724,7 @@ export default function AnalyzerPage() {
         <div style={{ minWidth:0 }}>
           <header style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12 }}>
             <div style={{ minWidth:0 }}>
-              <div className="brand mobile-brand">Parlay<span>Analyzer</span></div>
+              <div className="brand mobile-brand"><img src="/logo.svg" alt="" width="26" height="26" />Parlay<span>Analyzer</span></div>
               <h1 style={{ margin:0, fontSize:26, fontWeight:700, letterSpacing:'-0.02em' }}>{heading}</h1>
               <div style={{ fontSize:13, color:'var(--muted)', marginTop:4, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
                 {meta && <span className="num">{meta.total} fixtures</span>}

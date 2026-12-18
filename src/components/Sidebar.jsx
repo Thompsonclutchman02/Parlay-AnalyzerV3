@@ -19,7 +19,7 @@ export default function Sidebar() {
   return (
     <>
       <aside className="rail">
-        <div className="brand">Parlay<span>Analyzer</span></div>
+        <div className="brand"><img src="/logo.svg" alt="" width="28" height="28" />Parlay<span>Analyzer</span></div>
         <nav aria-label="Main" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {NAV.map(({ to, Icon, label }) => (
             <NavLink key={to} to={to} className={a => `nav-link ${cls(a)}`}>
