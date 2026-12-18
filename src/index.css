@@ -327,6 +327,35 @@ body {
   .team-panels-rule { height: 1px; }
 }
 
+/* ── Market picker (all picks for one match) ───────────────────────────── */
+.picker-backdrop { position: fixed; inset: 0; z-index: 2500; background: rgba(0,0,0,0.6); animation: fadeIn 250ms var(--ease-out); }
+.picker {
+  position: fixed; z-index: 2501; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px)); max-height: min(780px, 88vh); display: flex; flex-direction: column;
+  background: #14181B; border: 1px solid var(--border-hi); border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  animation: pickerIn 220ms var(--ease-out);
+}
+@keyframes pickerIn { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
+@keyframes fadeIn { from { opacity: 0; } }
+.mk-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+  background: #1B2024; border: 1px solid transparent; color: var(--white); font: inherit;
+  transition: background 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.mk-row:hover { background: #20262B; }
+.mk-row:active { transform: scale(0.99); }
+.mk-row.on { border-color: var(--accent); background: #1D2416; }
+.mk-add { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--soft-dim); }
+.mk-row.on .mk-add { color: var(--accent); }
+.mk-tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: var(--border-hi); color: var(--soft-dim); }
+.mk-tag.value { background: #2B3A12; color: var(--accent); }
+.more-btn { height: 30px; padding: 0 4px; border-radius: 8px; border: 1px solid var(--border-hi); background: transparent; color: var(--soft-dim); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 150ms var(--ease-out), color 150ms var(--ease-out); }
+.more-btn:hover { background: var(--bg-card-hi); color: var(--white); }
+@media (max-width: 768px) {
+  .picker { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 88vh; border-radius: 24px 24px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheetIn 300ms var(--ease-out); }
+  @keyframes sheetIn { from { transform: translateY(100%); } }
+}
+
 /* ── Slip ──────────────────────────────────────────────────────────────────── */
 .slip { background: #14181B; border: 1px solid var(--border); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .leg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #1B2024; }
@@ -381,6 +410,7 @@ body {
   @keyframes fadeIn { from { opacity: 0; } }
 }
 @media (min-width: 769px) and (max-width: 900px) { .slip-bar { bottom: 16px; } }
+@media (max-width: 900px) { .toast { bottom: 150px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

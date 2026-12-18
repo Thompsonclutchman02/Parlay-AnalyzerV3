@@ -16,6 +16,13 @@ export const SPORTYBET_MARKETS = {
   over15:   'Over/Under → Over 1.5',
   over25:   'Over/Under → Over 2.5',
   btts:     'Both Teams to Score → Yes',
+  btts_no:  'Both Teams to Score → No',
+  draw:     '1X2 → Draw',
+  dc_12:    'Double Chance → 12',
+  under15:  'Over/Under → Under 1.5',
+  under25:  'Over/Under → Under 2.5',
+  over35:   'Over/Under → Over 3.5',
+  under35:  'Over/Under → Under 3.5',
 };
 
 const f2 = v => (+v || 0).toFixed(2);

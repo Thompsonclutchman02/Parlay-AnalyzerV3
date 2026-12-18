@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { SlipPanel, SlipSheet } from '../components/Slip';
+import MarketPicker from '../components/MarketPicker';
+import { allMarkets } from '../utils/markets';
 import { IconPlus, IconCheck, IconChevron, IconRefresh, IconAlert, IconCalendar } from '../components/Icons';
 
 // toLocaleDateString('en-CA') always returns YYYY-MM-DD in the browser's LOCAL timezone.
@@ -393,7 +395,7 @@ function OddsButton({ rec, picked, onToggle, label }) {
   );
 }
 
-function MatchCard({ match, isPicked, onToggle, focused, onFocusHandled }) {
+function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, onFocusHandled }) {
   const [open, setOpen] = useState(false);
   const cardRef = useRef(null);
   const top  = match.recs?.[0];
@@ -413,7 +415,16 @@ function MatchCard({ match, isPicked, onToggle, focused, onFocusHandled }) {
   }, [focused]); // eslint-disable-line
 
   const showScore = (match.isLive || match.isCompleted) && match.homeScore != null;
-  const canPick = top && !match.isCompleted;
+  // What the row shows: the user's own pick for this match, else our suggestion
+  const mine = pickFor(match.id);
+  const shown = mine ? { type: mine.betType, label: mine.label, confidence: mine.confidence, odds: mine.odds, estimated: mine.estimated } : top;
+  const canPick = shown && !match.isCompleted;
+  const nMarkets = match.isCompleted ? 0 : allMarkets(match).length;
+  const more = nMarkets > 1 && (
+    <button className="more-btn" onClick={e => { e.stopPropagation(); onOpenPicker(match); }} aria-label={`See all ${nMarkets} picks for ${match.home} v ${match.away}`}>
+      All {nMarkets}
+    </button>
+  );
 
   return (
     <article ref={cardRef} className={`mrow${focused ? ' focused' : ''}`}>
@@ -426,20 +437,26 @@ function MatchCard({ match, isPicked, onToggle, focused, onFocusHandled }) {
           <div className="team-line"><span>{match.away}</span>{showScore && <span className="num">{match.awayScore}</span>}</div>
           {canPick ? (
             <div className="pick-line">
-              <span style={{ color:'var(--white)', fontWeight:500, whiteSpace:'nowrap' }}>{top.label}</span>
-              <span className="bar"><i style={{ width:`${Math.min(100, top.confidence)}%`, background:confColor(top.confidence) }} /></span>
-              <span className="num">{top.confidence}%</span>
+              <span style={{ color:'var(--white)', fontWeight:500, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{shown.label}</span>
+              <span className="bar"><i style={{ width:`${Math.min(100, shown.confidence)}%`, background:confColor(shown.confidence) }} /></span>
+              <span className="num">{shown.confidence}%</span>
               <span style={{ marginLeft:'auto', color:'var(--muted)', display:'flex' }}><IconChevron up={open} /></span>
             </div>
           ) : (
-            <div className="pick-line"><span>{match.isCompleted ? 'Finished' : 'No qualifying pick'}</span><span style={{ marginLeft:'auto', color:'var(--muted)', display:'flex' }}><IconChevron up={open} /></span></div>
+            <div className="pick-line"><span>{match.isCompleted ? 'Finished' : 'No suggested pick'}</span><span style={{ marginLeft:'auto', color:'var(--muted)', display:'flex' }}><IconChevron up={open} /></span></div>
           )}
         </button>
-        {canPick && (
-          <OddsButton rec={top} picked={isPicked(match.id, top.type)} onToggle={() => onToggle(match, top)}
-            label={`${top.label}, ${match.home} v ${match.away}`} />
+        {(canPick || more) && (
+          <div style={{ display:'flex', flexDirection:'column', gap:6, flex:'none', alignItems:'stretch', width:64 }}>
+            {canPick && <OddsButton rec={shown} picked={!!mine} onToggle={() => onToggle(match, shown)}
+              label={`${shown.label}, ${match.home} v ${match.away}`} />}
+            {more}
+          </div>
         )}
       </div>
+      {mine && top && mine.betType !== top.type && (
+        <div style={{ padding:'0 12px 12px 66px', marginTop:-4, fontSize:12, color:'var(--muted)' }}>Your pick · we suggested {top.label}</div>
+      )}
 
       {open && canPick && top.reasons?.filter(Boolean).length > 0 && (
         <ul style={{ listStyle:'none', margin:0, padding:'0 16px 4px 66px', display:'flex', flexDirection:'column', gap:6, fontSize:13, lineHeight:'18px', color:'var(--soft-dim)' }}>
@@ -671,6 +688,8 @@ export default function AnalyzerPage() {
   const activeOff = !custom && startDate === endDate ? DAYS.find(d => localDate(d.off) === startDate)?.off : undefined;
 
   const isPicked = (matchId, type) => bets.some(b => b.matchId === matchId && b.betType === type);
+  const pickFor = matchId => bets.find(b => b.matchId === matchId);
+  const [pickerMatch, setPickerMatch] = useState(null);
   const togglePick = (match, rec) => setBets(prev => {
     if (prev.some(b => b.matchId === match.id && b.betType === rec.type)) return prev.filter(b => !(b.matchId === match.id && b.betType === rec.type));
     // One pick per match keeps tickets valid on SportyBet
@@ -771,7 +790,7 @@ export default function AnalyzerPage() {
             <section key={g.name}>
               <h2 className="group-h"><span>{g.name}</span><span className="num">{g.rows.length}</span></h2>
               {g.rows.map(m => (
-                <MatchCard key={m.id} match={m} isPicked={isPicked} onToggle={togglePick}
+                <MatchCard key={m.id} match={m} isPicked={isPicked} pickFor={pickFor} onToggle={togglePick} onOpenPicker={setPickerMatch}
                   focused={m.id === focusedMatchId} onFocusHandled={() => setFocusedMatchId(null)} />
               ))}
             </section>
@@ -797,6 +816,9 @@ export default function AnalyzerPage() {
         <SlipPanel {...slipProps} />
       </div>
       <SlipSheet open={sheetOpen} setOpen={setSheetOpen} {...slipProps} />
+      {pickerMatch && <MarketPicker match={pickerMatch} isPicked={isPicked}
+        onToggle={(m, mk) => { const adding = !isPicked(m.id, mk.type); togglePick(m, mk); if (adding) { setPickerMatch(null); notify(`Added ${mk.label}`); } }}
+        onClose={() => setPickerMatch(null)} />}
       <Toast msg={toast} />
     </div>
   );

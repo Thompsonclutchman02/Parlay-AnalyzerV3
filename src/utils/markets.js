@@ -1,0 +1,77 @@
+// Every market we can price for one match, with the model's chance of it landing.
+// Uses only what the server already sends: bookmaker-derived probabilities
+// (match.probs / match.odds) and the last-5 scoring model (expectedGoals,
+// team averages). Nothing is invented: a market with no data is left out.
+
+const EST_MARGIN = 0.94;                    // same margin the server uses for estimates
+const estPrice = pct => (pct > 0 ? +(100 / pct * EST_MARGIN).toFixed(2) : null);
+const r1 = v => +(+v).toFixed(1);
+
+function poissonCdf(lambda, k) {            // P(X <= k)
+  let cdf = 0, term = Math.exp(-lambda);
+  for (let i = 0; i <= k; i++) { cdf += term; term *= lambda / (i + 1); }
+  return cdf;
+}
+
+// Split the server's expected total into home/away shares from each side's form
+function teamLambdas(m) {
+  const xg = m.expectedGoals;
+  const h = m.homeTeamStats, a = m.awayTeamStats;
+  if (xg == null || h?.avgGoalsScored == null || a?.avgGoalsScored == null
+      || h?.avgGoalsConceded == null || a?.avgGoalsConceded == null) return null;
+  const hs = (+h.avgGoalsScored + +a.avgGoalsConceded) / 2;
+  const as = (+a.avgGoalsScored + +h.avgGoalsConceded) / 2;
+  if (hs + as <= 0) return null;
+  return { home: xg * hs / (hs + as), away: xg * as / (hs + as) };
+}
+
+export const MARKET_GROUPS = ['Result', 'Double chance', 'Goals', 'Both teams to score'];
+
+export function allMarkets(m) {
+  const p = m.probs || {}, o = m.odds || {}, est = m.oddsEstimated || {};
+  const out = [];
+  const add = (group, type, label, prob, odds, estimated, basis) => {
+    if (prob == null || !(prob > 0) || prob >= 100 || !odds) return;
+    out.push({ group, type, label, confidence: Math.round(prob), prob: r1(prob), odds: +odds, estimated: !!estimated, basis });
+  };
+  const book = 'Bookmaker prices';
+  const form = 'Last-5 scoring model';
+
+  add('Result', 'home_win', `${m.home} win`, p.homeWin, o.homeWin, est.homeWin, book);
+  add('Result', 'draw',     'Draw',          p.draw,    o.draw,    est.draw,    book);
+  add('Result', 'away_win', `${m.away} win`, p.awayWin, o.awayWin, est.awayWin, book);
+
+  add('Double chance', 'dc_home', `${m.home} or draw`, p.dcHome, o.dcHome, est.dcHome, book);
+  add('Double chance', 'dc_away', `${m.away} or draw`, p.dcAway, o.dcAway, est.dcAway, book);
+  if (p.homeWin != null && p.awayWin != null) {
+    const p12 = p.homeWin + p.awayWin;
+    add('Double chance', 'dc_12', `${m.home} or ${m.away}`, p12, estPrice(p12), true, book);
+  }
+
+  const xg = m.expectedGoals;
+  const goalsBasis = est.over25 ? form : book;
+  if (p.over15 != null) {
+    add('Goals', 'over15',  'Over 1.5 goals',  p.over15,       o.over15,               est.over15, form);
+    add('Goals', 'under15', 'Under 1.5 goals', 100 - p.over15, estPrice(100 - p.over15), true,     form);
+  }
+  if (p.over25 != null) {
+    add('Goals', 'over25',  'Over 2.5 goals',  p.over25,       o.over25,               est.over25, goalsBasis);
+    add('Goals', 'under25', 'Under 2.5 goals', 100 - p.over25, estPrice(100 - p.over25), true,     goalsBasis);
+  }
+  if (xg != null) {
+    const o35 = (1 - poissonCdf(xg, 3)) * 100;
+    add('Goals', 'over35',  'Over 3.5 goals',  o35,       estPrice(o35),       true, form);
+    add('Goals', 'under35', 'Under 3.5 goals', 100 - o35, estPrice(100 - o35), true, form);
+  }
+
+  const lam = teamLambdas(m);
+  if (lam) {
+    const yes = (1 - Math.exp(-lam.home)) * (1 - Math.exp(-lam.away)) * 100;
+    add('Both teams to score', 'btts',    'Both teams score: Yes', yes,       estPrice(yes),       true, form);
+    add('Both teams to score', 'btts_no', 'Both teams score: No',  100 - yes, estPrice(100 - yes), true, form);
+  }
+  return out;
+}
+
+// A quoted (not estimated) price that pays more than the model's chance implies
+export const isValue = mk => !mk.estimated && mk.prob / 100 * mk.odds >= 1.05;
