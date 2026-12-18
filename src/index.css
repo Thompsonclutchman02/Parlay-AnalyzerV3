@@ -319,6 +319,14 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 .mobile-brand { display: none; padding: 0 0 8px; }
 
+/* Team stat panels: side by side on wide screens, stacked on phones */
+.team-panels { display: grid; grid-template-columns: minmax(0,1fr) 1px minmax(0,1fr); gap: 20px; }
+.team-panels-rule { background: var(--border); }
+@media (max-width: 720px) {
+  .team-panels { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .team-panels-rule { height: 1px; }
+}
+
 /* ── Slip ──────────────────────────────────────────────────────────────────── */
 .slip { background: #14181B; border: 1px solid var(--border); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .leg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #1B2024; }

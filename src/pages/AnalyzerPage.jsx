@@ -61,7 +61,7 @@ function GP({ n, type }) {
   const s = type==='scored';
   const bg    = s?(n>=2?'#14532d':n===1?'#1a3a20':'#1e2330'):(n>=2?'#4c1d1d':n===1?'#3b1515':'#1e2330');
   const color = s?(n>=2?C.green:n===1?'#86efac':C.muted):(n>=2?C.red:n===1?'#fca5a5':C.muted);
-  return <span style={{ display:'inline-flex', alignItems:'center', justifyContent:'center', width:22, height:22, borderRadius:4, background:bg, color, fontSize:12, fontWeight:800, border:`1px solid ${color}44` }}>{n}</span>;
+  return <span style={{ display:'inline-flex', alignItems:'center', justifyContent:'center', width:26, height:26, borderRadius:6, background:bg, color, fontSize:12, fontWeight:800, border:`1px solid ${color}44` }}>{n}</span>;
 }
 
 function ConfBar({ value }) {
@@ -87,10 +87,10 @@ function SR({ label, val, hi, children }) {
   if (!children && (val === null || val === undefined || val === '')) return null;
   return (
     <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'5px 0', borderBottom:`1px solid ${C.border}` }}>
-      <span style={{ fontSize:11, color:C.muted }}>{label}</span>
+      <span style={{ fontSize:13, color:C.muted }}>{label}</span>
       {children
         ? <div style={{ display:'flex', gap:3 }}>{children}</div>
-        : <span style={{ fontSize:12, fontWeight:700, color:hi?C.teal:C.text }}>{val}</span>}
+        : <span className="num" style={{ fontSize:14, fontWeight:600, color:hi?C.teal:C.text }}>{val}</span>}
     </div>
   );
 }
@@ -98,7 +98,15 @@ function SR({ label, val, hi, children }) {
 // ═════════════════════════════════════════════════════════════
 //  TeamPanel  — uses homeTeamStats / awayTeamStats from server
 // ═════════════════════════════════════════════════════════════
-function TeamPanel({ stats, role }) {
+function TeamPanel({ stats: rawStats, role }) {
+  // Show every last-5 list oldest → latest, whichever order ESPN sent
+  const stats = (() => {
+    const d = rawStats?.last5Details || [];
+    if (d.length < 2 || !d[0].date || !d[d.length - 1].date || d[0].date <= d[d.length - 1].date) return rawStats;
+    const r = a => (Array.isArray(a) ? a.slice().reverse() : a);
+    return { ...rawStats, last5Details: r(d), last5Results: r(rawStats.last5Results),
+             last5GoalsScored: r(rawStats.last5GoalsScored), last5GoalsConceded: r(rawStats.last5GoalsConceded) };
+  })();
   if (!stats) return (
     <div style={{ flex:1, textAlign:'center', padding:'20px 0' }}>
       <span style={{ fontSize:11, color:C.muted, fontStyle:'italic' }}>No ESPN data</span>
@@ -114,62 +122,64 @@ function TeamPanel({ stats, role }) {
 
       {/* Team header */}
       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:12 }}>
-        <span style={{ fontSize:11, color:C.muted }}>{isHome ? 'Home' : 'Away'}</span>
-        <span style={{ fontSize:14, fontWeight:800, color:C.text, flex:1 }}>{stats.teamName}</span>
+        <span style={{ fontSize:16, fontWeight:700, color:C.text, flex:1, minWidth:0 }}>{stats.teamName}</span>
+        <span style={{ fontSize:11, fontWeight:600, color:C.subtle, border:`1px solid ${C.border}`, borderRadius:6, padding:'2px 7px' }}>{isHome ? 'Playing at home' : 'Playing away'}</span>
         <Tag label="ESPN" color={C.espn} small />
       </div>
 
       {/* Form badges */}
       {stats.last5Results?.length > 0 && (
         <div style={{ marginBottom:12 }}>
-          <div style={{ fontSize:10, color:C.muted, marginBottom:6 }}>
-            Last {stats.last5Results.length} Games
+          <div style={{ fontSize:12, color:C.muted, marginBottom:6 }}>
+            Last {stats.last5Results.length} games · oldest → latest
           </div>
           <div style={{ display:'flex', gap:4, flexWrap:'wrap', marginBottom:5 }}>
             {stats.last5Results.map((r,i) => <FB key={i} r={r} />)}
           </div>
           {stats.currentStreak && (
-            <span style={{ fontSize:11, color:C.subtle }}>Streak: <strong style={{ color:C.text }}>{stats.currentStreak}</strong></span>
+            <span style={{ fontSize:13, color:C.subtle }}>Current run: <strong style={{ color:C.text }}>{(() => { const m = /^([WDL])(\d+)$/.exec(stats.currentStreak || ''); const v = m && {W:'won',D:'drawn',L:'lost'}[m[1]]; return m ? (m[2] === '1' ? `${v} last game` : `${v} ${m[2]} in a row`) : stats.currentStreak; })()}</strong></span>
           )}
         </div>
       )}
 
-      {/* Last-5 match details (ESPN Statistics page layout) */}
+      {/* Last-5 results, from this team's side: opponent, home/away, result + score */}
       {stats.last5Details?.length > 0 && (
-        <div style={{ marginBottom:14, borderRadius:8, overflow:'hidden', border:`1px solid ${C.border}` }}>
-          {stats.last5Details.map((d, i) => (
-            <div key={i} style={{ display:'grid', gridTemplateColumns:'26px 1fr auto', gap:6, alignItems:'center', padding:'6px 10px', background:i%2===0?C.panel:'transparent', borderBottom:i<stats.last5Details.length-1?`1px solid ${C.border}`:'none' }}>
-              <FB r={d.result} />
-              <div>
-                <div style={{ fontSize:11, fontWeight:600, color:C.text }}>
-                  {d.homeAway==='home'?'vs':'@'} {d.opponent}
+        <ol style={{ listStyle:'none', margin:'0 0 14px', padding:0, borderRadius:12, overflow:'hidden', border:`1px solid ${C.border}` }}>
+          {stats.last5Details.map((d, i) => {
+            const res = d.result === 'W' ? 'Won' : d.result === 'L' ? 'Lost' : 'Drew';
+            const hasMine = d.myScore >= 0 && d.oppScore >= 0 && d.myScore != null && d.oppScore != null;
+            const score = hasMine ? `${d.myScore}–${d.oppScore}` : (d.score || '–');
+            const where = d.homeAway === 'home' ? 'Home' : 'Away';
+            const comp = String(d.competition || '').replace(/^\d{4}(-\d{2,4})?\s+/, '');
+            const when = d.date ? new Date(`${d.date}T12:00:00`).toLocaleDateString([], { day:'numeric', month:'short' }) : '';
+            return (
+              <li key={i} style={{ display:'grid', gridTemplateColumns:'26px minmax(0,1fr) auto', gap:12, alignItems:'center', padding:'10px 12px', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
+                <FB r={d.result} />
+                <div style={{ minWidth:0 }}>
+                  <div style={{ fontSize:14, fontWeight:600, color:C.text, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{d.opponent}</div>
+                  <div style={{ fontSize:12, color:C.muted, marginTop:2, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                    <span style={{ color:C.subtle }}>{where}</span>{comp && ` · ${comp}`}
+                  </div>
                 </div>
-                {d.competition && <div style={{ fontSize:9, color:C.muted, marginTop:1 }}>{d.competition}</div>}
-              </div>
-              <div style={{ textAlign:'right' }}>
-                <div style={{ fontSize:13, fontWeight:800, color:C.text }}>{d.score || (d.myScore >= 0 && d.oppScore >= 0 ? `${d.myScore}–${d.oppScore}` : '–')}</div>
-                <div style={{ fontSize:9, color:C.muted }}>{d.date?.slice(5)?.replace('-','/')}</div>
-              </div>
+                <div style={{ textAlign:'right' }}>
+                  <div className="num" style={{ fontSize:15, fontWeight:600, color:C.text }}>{res} {score}</div>
+                  <div style={{ fontSize:12, color:C.muted, marginTop:2 }}>{when}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {/* Goals per game, oldest → newest */}
+      {(stats.last5GoalsScored?.length > 0 || stats.last5GoalsConceded?.length > 0) && (
+        <div style={{ marginBottom:14, display:'flex', flexDirection:'column', gap:10 }}>
+          {[['Goals scored', stats.last5GoalsScored, 'scored'], ['Goals conceded', stats.last5GoalsConceded, 'conceded']].map(([lbl, arr, type]) => arr?.length > 0 && (
+            <div key={type} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
+              <span style={{ fontSize:13, color:C.muted }}>{lbl}</span>
+              <div style={{ display:'flex', gap:4, flex:'none' }}>{arr.map((n,i) => <GP key={i} n={n} type={type}/>)}</div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* Goal pills */}
-      {(stats.last5GoalsScored?.length > 0 || stats.last5GoalsConceded?.length > 0) && (
-        <div style={{ marginBottom:14 }}>
-          {stats.last5GoalsScored?.length > 0 && (
-            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:5 }}>
-              <span style={{ fontSize:10, color:C.muted, minWidth:85 }}>Goals scored</span>
-              <div style={{ display:'flex', gap:3 }}>{stats.last5GoalsScored.map((n,i) => <GP key={i} n={n} type="scored"/>)}</div>
-            </div>
-          )}
-          {stats.last5GoalsConceded?.length > 0 && (
-            <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-              <span style={{ fontSize:10, color:C.muted, minWidth:85 }}>Goals conceded</span>
-              <div style={{ display:'flex', gap:3 }}>{stats.last5GoalsConceded.map((n,i) => <GP key={i} n={n} type="conceded"/>)}</div>
-            </div>
-          )}
         </div>
       )}
 
@@ -177,19 +187,19 @@ function TeamPanel({ stats, role }) {
       {rec && (
         <div style={{ background:C.panel, borderRadius:8, padding:'12px 14px', marginBottom:14, border:`1px solid ${C.border}` }}>
           <div style={{ fontSize:10, color:C.muted, marginBottom:8 }}>
-            Season Record <span style={{ color:C.subtle }}>{rec.gp} GP</span>
+            This season · <span style={{ color:C.subtle }}>{rec.gp} played</span>
           </div>
           <div style={{ display:'flex', gap:16, alignItems:'center' }}>
-            {[{v:rec.w,l:'W',c:C.green},{v:rec.d,l:'D',c:C.yellow},{v:rec.l,l:'L',c:C.red}].map(({v,l,c})=>(
+            {[{v:rec.w,l:'Won',c:C.green},{v:rec.d,l:'Drawn',c:C.yellow},{v:rec.l,l:'Lost',c:C.red}].map(({v,l,c})=>(
               <div key={l} style={{ textAlign:'center' }}>
                 <div style={{ fontSize:26, fontWeight:800, color:c, lineHeight:1 }}>{v}</div>
-                <div style={{ fontSize:9, color:C.muted, marginTop:3 }}>{l}</div>
+                <div style={{ fontSize:12, color:C.muted, marginTop:4 }}>{l}</div>
               </div>
             ))}
             {stats.points != null && (
               <div style={{ marginLeft:'auto', textAlign:'right' }}>
                 <div style={{ fontSize:22, fontWeight:800, color:C.teal }}>{stats.points}</div>
-                <div style={{ fontSize:9, color:C.muted }}>pts</div>
+                <div style={{ fontSize:12, color:C.muted }}>points</div>
               </div>
             )}
           </div>
@@ -199,16 +209,16 @@ function TeamPanel({ stats, role }) {
       {/* Averages */}
       {(stats.avgGoalsScored != null || stats.avgGoalsConceded != null) && (
         <div style={{ background:C.panel, borderRadius:8, padding:'10px 14px', marginBottom:14, border:`1px solid ${C.border}` }}>
-          <div style={{ fontSize:10, color:C.muted, marginBottom:8 }}>Avg / Game (last 5)</div>
+          <div style={{ fontSize:10, color:C.muted, marginBottom:8 }}>Average per game · last 5</div>
           {stats.avgGoalsScored != null && (
             <div style={{ display:'flex', justifyContent:'space-between', padding:'4px 0', borderBottom:`1px solid ${C.border}` }}>
-              <span style={{ fontSize:11, color:C.muted }}>Goals scored</span>
+              <span style={{ fontSize:13, color:C.muted }}>Goals scored</span>
               <span style={{ fontSize:15, fontWeight:800, color:C.teal }}>{fmt1(stats.avgGoalsScored)}</span>
             </div>
           )}
           {stats.avgGoalsConceded != null && (
             <div style={{ display:'flex', justifyContent:'space-between', padding:'4px 0' }}>
-              <span style={{ fontSize:11, color:C.muted }}>Goals conceded</span>
+              <span style={{ fontSize:13, color:C.muted }}>Goals conceded</span>
               <span style={{ fontSize:15, fontWeight:800, color:C.text }}>{fmt1(stats.avgGoalsConceded)}</span>
             </div>
           )}
@@ -218,7 +228,7 @@ function TeamPanel({ stats, role }) {
       {/* Match stats (shots, possession etc – available for live/completed) */}
       {hasMatchStats && (
         <div style={{ background:C.panel, borderRadius:8, padding:'10px 14px', border:`1px solid ${C.border}` }}>
-          <div style={{ fontSize:10, color:C.muted, marginBottom:6 }}>Match Stats</div>
+          <div style={{ fontSize:12, color:C.muted, marginBottom:6 }}>This match</div>
           <SR label="Possession"     hi val={stats.possession != null ? `${stats.possession}%` : null} />
           <SR label="Shots"          hi val={stats.shots} />
           <SR label="Shots on target"hi val={stats.shotsOnTarget} />
@@ -441,9 +451,9 @@ function MatchCard({ match, isPicked, onToggle, focused, onFocusHandled }) {
           )}
 
           {/* Two-column team panels */}
-          <div style={{ display:'grid', gridTemplateColumns:'1fr 1px 1fr', gap:16, marginTop:(match.isCompleted||match.isLive)&&match.keyEvents?.length?14:0 }}>
+          <div className="team-panels" style={{ marginTop:(match.isCompleted||match.isLive)&&match.keyEvents?.length?14:0 }}>
             <TeamPanel stats={match.homeTeamStats} role="home" />
-            <div style={{ background:C.border }} />
+            <div className="team-panels-rule" />
             <TeamPanel stats={match.awayTeamStats} role="away" />
           </div>
 
