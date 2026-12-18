@@ -319,3 +319,45 @@ body {
     padding-bottom: 0;
   }
 }
+
+/* ── Page grids (stack on phones) ──────────────────────────────────────────── */
+.analyzer-grid {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+.bet-builder { position: sticky; top: 20px; }
+
+.log-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .analyzer-grid,
+  .log-grid { grid-template-columns: minmax(0, 1fr); }
+  /* Builder sits under the matches instead of floating over them */
+  .bet-builder { position: static; }
+}
+
+/* ── Sidebar blocks (Sidebar.jsx) ──────────────────────────────────────────── */
+.sidebar-brand   { padding: 0 1.25rem 1rem; border-bottom: 1px solid var(--border); }
+.sidebar-tagline { font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; }
+.sidebar-menu    { flex: 1; padding: 1rem 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.sidebar-stats   { padding: 1rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.5rem; }
+
+@media (max-width: 768px) {
+  /* Compact top bar: brand on the left, tabs beside it */
+  .sidebar        { align-items: center; padding: 0.5rem 0.75rem; }
+  .sidebar-brand  { padding: 0; border: none; }
+  .sidebar-tagline,
+  .sidebar-stats  { display: none; }
+  .sidebar-menu   { flex-direction: row; padding: 0; gap: 0.25rem; margin-left: auto; }
+  .sidebar-menu a { padding: 0.45rem 0.6rem !important; font-size: 0.85rem; }
+  .sidebar-menu a span:first-child { display: none; }
+}

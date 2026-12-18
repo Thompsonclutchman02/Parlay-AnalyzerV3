@@ -11,6 +11,16 @@ const localDate = (offsetDays = 0) => {
 
 const fmt1  = v => (v != null && !isNaN(+v)) ? (+v).toFixed(1) : null;
 const fmt2  = v => (v != null && !isNaN(+v)) ? (+v).toFixed(2) : '–';
+// Estimated prices (our model, not a bookmaker quote) get a "≈" prefix
+const odd2  = (v, est) => `${est ? '≈' : ''}${fmt2(v)}`;
+const EST_TIP = 'Estimated from our model: no bookmaker quote. Check the real price on SportyBet.';
+
+// Kick-off in the viewer's own time zone
+const kickoffLocal = m => {
+  if (!m.kickoffISO) return `${m.date} · ${m.kickoff} UTC`;
+  const d = new Date(m.kickoffISO);
+  return d.toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+};
 const pct   = v => (v != null && !isNaN(+v)) ? `${(+v).toFixed(1)}%` : null;
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -360,12 +370,15 @@ function MatchCard({ match, onAdd, focused, onFocusHandled }) {
     onFocusHandled?.(); // clear focus so it doesn't re-trigger on re-renders
   }, [focused]); // eslint-disable-line
 
+  const est  = match.oddsEstimated || {};
   const oddsGrid = [
-    { lbl:'1 (Home)', val:o.homeWin, prob:p.homeWin },
-    { lbl:'X (Draw)', val:o.draw,    prob:p.draw    },
-    { lbl:'2 (Away)', val:o.awayWin, prob:p.awayWin },
-    { lbl:'DC 1X',    val:o.dcHome,  prob:p.dcHome  },
-    { lbl:'O2.5',     val:o.over25,  prob:p.over25  },
+    { lbl:'1 (Home)', val:o.homeWin, prob:p.homeWin, est:est.homeWin },
+    { lbl:'X (Draw)', val:o.draw,    prob:p.draw,    est:est.draw    },
+    { lbl:'2 (Away)', val:o.awayWin, prob:p.awayWin, est:est.awayWin },
+    { lbl:'DC 1X',    val:o.dcHome,  prob:p.dcHome,  est:est.dcHome  },
+    { lbl:'DC X2',    val:o.dcAway,  prob:p.dcAway,  est:est.dcAway  },
+    { lbl:'O1.5',     val:o.over15,  prob:p.over15,  est:est.over15  },
+    { lbl:'O2.5',     val:o.over25,  prob:p.over25,  est:est.over25  },
   ].filter(x => x.val);
 
   const statusBadge = match.isLive
@@ -393,7 +406,7 @@ function MatchCard({ match, onAdd, focused, onFocusHandled }) {
             {match.espnOk && <Tag label="ESPN" color={C.espn} small />}
             {statusBadge}
           </div>
-          <span style={{ fontSize:11, color:C.muted }}>{match.date} · {match.kickoff} UTC</span>
+          <span style={{ fontSize:11, color:C.muted }}>{kickoffLocal(match)}</span>
         </div>
 
         {/* Score for live/finished, teams for upcoming */}
@@ -423,7 +436,7 @@ function MatchCard({ match, onAdd, focused, onFocusHandled }) {
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:7 }}>
             <span style={{ fontSize:13, fontWeight:700, color:C.accent }}>🎯 {top.label}</span>
             <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-              <span style={{ fontSize:12, color:C.teal }}>Odds: <strong style={{ color:C.text }}>{fmt2(top.odds)}</strong></span>
+              <span style={{ fontSize:12, color:C.teal }} title={top.estimated ? EST_TIP : undefined}>Odds: <strong style={{ color:C.text }}>{odd2(top.odds, top.estimated)}</strong></span>
               <button onClick={()=>onAdd(match,top)} style={{ fontSize:11, padding:'4px 10px', borderRadius:6, border:'none', background:C.blue, color:'#fff', cursor:'pointer', fontWeight:600 }}>+ Add</button>
             </div>
           </div>
@@ -439,10 +452,10 @@ function MatchCard({ match, onAdd, focused, onFocusHandled }) {
       {/* Odds grid */}
       {oddsGrid.length > 0 && !match.isCompleted && (
         <div style={{ display:'flex', padding:'10px 16px', gap:6, flexWrap:'wrap', borderBottom:`1px solid ${C.border}` }}>
-          {oddsGrid.map(({ lbl, val, prob }) => (
-            <div key={lbl} style={{ flex:'1 1 60px', background:'#0a0e16', borderRadius:8, padding:'8px 6px', textAlign:'center', minWidth:60 }}>
+          {oddsGrid.map(({ lbl, val, prob, est }) => (
+            <div key={lbl} title={est ? EST_TIP : undefined} style={{ flex:'1 1 60px', background:'#0a0e16', borderRadius:8, padding:'8px 6px', textAlign:'center', minWidth:60 }}>
               <div style={{ fontSize:9, color:C.muted }}>{lbl}</div>
-              <div style={{ fontSize:15, fontWeight:800, color:C.text }}>{fmt2(val)}</div>
+              <div style={{ fontSize:15, fontWeight:800, color:est ? C.subtle : C.text }}>{odd2(val, est)}</div>
               {pct(prob) && <div style={{ fontSize:9, color:C.teal }}>{pct(prob)}</div>}
             </div>
           ))}
@@ -462,8 +475,8 @@ function MatchCard({ match, onAdd, focused, onFocusHandled }) {
           {(match.isCompleted || match.isLive) && match.keyEvents?.length > 0 && (
             <KeyEvents
               events={match.keyEvents}
-              homeId={match.homeTeamStats?.teamName === match.home ? '371' : '380'}
-              awayId={'380'}
+              homeId={match.homeId}
+              awayId={match.awayId}
               home={match.home}
               away={match.away}
             />
@@ -576,6 +589,11 @@ function ParlayCard({ parlay, onUse, onFocusMatch }) {
             {isNew && !parlay.inOddsWindow && (
               <div style={{ fontSize:9, color:C.yellow, marginTop:2 }}>⚠ outside 4–9x target</div>
             )}
+            {isNew && parlay.estimatedLegs > 0 && (
+              <div style={{ fontSize:9, color:C.subtle, marginTop:2 }} title={EST_TIP}>
+                ≈ {parlay.estimatedLegs} leg{parlay.estimatedLegs > 1 ? 's' : ''} priced by model
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -609,7 +627,8 @@ function ParlayCard({ parlay, onUse, onFocusMatch }) {
             </div>
             <div style={{ display:'flex', alignItems:'center', gap:8, flexShrink:0, marginLeft:10 }}>
               <div style={{ textAlign:'right' }}>
-                <div style={{ fontSize:13, fontWeight:800, color:C.text }}>{fmt2(s.odds)}</div>
+                <div style={{ fontSize:13, fontWeight:800, color:s.estimated ? C.subtle : C.text }}
+                     title={s.estimated ? EST_TIP : undefined}>{odd2(s.odds, s.estimated)}</div>
                 <div style={{ fontSize:10, color:C.green }}>{s.confidence}%</div>
               </div>
               {/* Stats shortcut indicator */}
@@ -654,7 +673,7 @@ function SportybetModal({ parlay, onClose }) {
     `Leg ${i + 1}: ${s.home} vs ${s.away}\n` +
     `  Pick:   ${s.label}\n` +
     `  Market: ${SPORTYBET_MARKETS[s.betType] || s.betType}\n` +
-    `  Odds:   @${(+s.odds).toFixed(2)}`
+    `  Odds:   @${(+s.odds).toFixed(2)}${s.estimated ? ' (estimate, check price)' : ''}`
   ).join('\n\n') +
   `\n\n${'─'.repeat(32)}\n` +
   `Combined Odds: ${(+parlay.totalOdds).toFixed(2)}x\n` +
@@ -707,8 +726,8 @@ function SportybetModal({ parlay, onClose }) {
                 <span style={{ fontSize:10, color:C.muted }}>
                   Leg {i + 1} &nbsp;·&nbsp; {s.leagueFlag}
                 </span>
-                <span style={{ fontSize:13, fontWeight:800, color:C.teal }}>
-                  @{(+s.odds).toFixed(2)}
+                <span style={{ fontSize:13, fontWeight:800, color:C.teal }} title={s.estimated ? EST_TIP : undefined}>
+                  @{odd2(s.odds, s.estimated)}
                 </span>
               </div>
               <div style={{ fontSize:13, fontWeight:700, color:C.text, marginBottom:4 }}>
@@ -765,6 +784,7 @@ function SportybetModal({ parlay, onClose }) {
 
         <div style={{ padding:'0 18px 14px', fontSize:10, color:C.muted, textAlign:'center' }}>
           Search each team name in SportyBet's search bar to find the match
+          {parlay.estimatedLegs > 0 && <><br/>≈ prices are model estimates. The combined odds on SportyBet will differ.</>}
         </div>
       </div>
     </div>
@@ -782,7 +802,7 @@ function BetBuilder({ bets, onRemove, onClear }) {
   const profit    = potential ? (potential - stakeNum) : null;
 
   return (
-    <div style={{ ...card({ padding:16, position:'sticky', top:20 }) }}>
+    <div className="bet-builder" style={{ ...card({ padding:16 }) }}>
       <div style={{ fontSize:14, fontWeight:700, color:C.text, marginBottom:12 }}>🎰 Parlay Builder</div>
 
       {bets.length === 0 ? (
@@ -800,7 +820,7 @@ function BetBuilder({ bets, onRemove, onClear }) {
                   {b.home} vs {b.away}
                 </div>
                 <div style={{ fontSize:12, fontWeight:600, color:C.accent }}>{b.label}</div>
-                <div style={{ fontSize:11, color:C.green }}>{b.confidence}% · {fmt2(b.odds)}x</div>
+                <div style={{ fontSize:11, color:C.green }}>{b.confidence}% · {odd2(b.odds, b.estimated)}x</div>
               </div>
               <button onClick={() => onRemove(i)}
                 style={{ background:'none', border:'none', color:C.muted,
@@ -922,14 +942,14 @@ export default function AnalyzerPage() {
 
   const addBet = (match, rec) => setBets(prev=>{
     if (prev.find(b=>b.matchId===match.id&&b.betType===rec.type)) return prev;
-    return [...prev,{matchId:match.id,home:match.home,away:match.away,betType:rec.type,label:rec.label,confidence:rec.confidence,odds:rec.odds,date:match.date}];
+    return [...prev,{matchId:match.id,home:match.home,away:match.away,betType:rec.type,label:rec.label,confidence:rec.confidence,odds:rec.odds,estimated:rec.estimated,date:match.date}];
   });
   const useParlay = p => {
     // Load selections into BetBuilder AND open SportyBet reference modal
     const betsFromParlay = (p.selections || p.legs || []).map(s => ({
       matchId: s.matchId, home: s.home, away: s.away,
       betType: s.betType || s.bettype, label: s.label,
-      confidence: s.confidence, odds: s.odds, date: s.date,
+      confidence: s.confidence, odds: s.odds, estimated: s.estimated, date: s.date,
     }));
     setBets(betsFromParlay);
     setActiveParlayRef(p); // triggers SportyBet modal
@@ -1009,7 +1029,7 @@ export default function AnalyzerPage() {
 
       {error && <div style={{ maxWidth:1200, margin:'0 auto 16px', padding:'12px 16px', background:'#1f0a0a', border:'1px solid #7f1d1d', borderRadius:8, color:'#fca5a5', fontSize:13 }}>⚠️ {error}</div>}
 
-      <div style={{ maxWidth:1200, margin:'0 auto', display:'grid', gridTemplateColumns:'1fr 320px', gap:20, alignItems:'start' }}>
+      <div className="analyzer-grid">
         <div>
           <div style={{ display:'flex', gap:6, marginBottom:14, alignItems:'center' }}>
             <button style={tabB(tab==='matches')} onClick={()=>setTab('matches')}>Matches ({matches.length})</button>

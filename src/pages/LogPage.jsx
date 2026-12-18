@@ -149,7 +149,7 @@ export default function LogPage() {
         <QuickStat label="Pending"      value={stats.pending}        icon="⏳" color="var(--pending)" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1.5rem', alignItems: 'start' }}>
+      <div className="log-grid">
 
         {/* ── Log form ────────────────────────────────────── */}
         <div className="card">

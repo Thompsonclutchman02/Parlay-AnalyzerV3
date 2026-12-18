@@ -84,7 +84,7 @@ export default function DashboardPage() {
           <div style={{ fontSize: '0.875rem' }}>Log some bets in the Bet Log to see your performance charts here.</div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: '1.25rem' }}>
 
           {/* Cumulative P&L */}
           {cumulativeData.length > 0 && (

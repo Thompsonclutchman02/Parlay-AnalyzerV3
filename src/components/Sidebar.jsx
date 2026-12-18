@@ -12,16 +12,16 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       {/* Brand */}
-      <div style={{ padding: '1.5rem 1.25rem 1rem', borderBottom: '1px solid var(--border)' }}>
+      <div className="sidebar-brand">
         <div style={{ fontFamily: 'var(--font-head)', fontWeight: 800, fontSize: '1.25rem', color: 'var(--white)', letterSpacing: '-0.02em' }}>
           ⚽ Parlay
           <span style={{ color: 'var(--teal)' }}>Analyzer</span>
         </div>
-        <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: '0.2rem' }}>AI-Powered Match Intelligence</div>
+        <div className="sidebar-tagline">Match data · parlay builder · bet log</div>
       </div>
 
       {/* Nav links */}
-      <nav style={{ flex: 1, padding: '1rem 0.75rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+      <nav className="sidebar-menu">
         {NAV.map(({ to, icon, label }) => (
           <NavLink key={to} to={to} style={({ isActive }) => ({
             display: 'flex', alignItems: 'center', gap: '0.75rem',
@@ -43,7 +43,7 @@ export default function Sidebar() {
       </nav>
 
       {/* Quick stats */}
-      <div style={{ padding: '1rem', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <div className="sidebar-stats">
         <div style={{ fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.25rem' }}>Quick Stats</div>
         <StatRow label="Win Rate"  value={`${stats.winRate}%`} color={parseFloat(stats.winRate) >= 50 ? 'var(--win)' : 'var(--loss)'} />
         <StatRow label="ROI"       value={`${stats.roi}%`}     color={parseFloat(stats.roi) >= 0 ? 'var(--win)' : 'var(--loss)'} />

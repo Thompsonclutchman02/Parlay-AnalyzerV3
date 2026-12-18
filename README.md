@@ -10,7 +10,10 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 - Fetches live, scheduled, and completed fixtures across 14 leagues via the ESPN API
 - Displays last-5 form with detailed match history, season W/D/L records, goals scored/conceded averages, and current streak for each team
 - Shows head-to-head history, league standings, and key match events (goals, cards) for live and completed games
-- DraftKings moneyline odds converted to decimal with implied win probabilities
+- DraftKings moneyline odds converted to decimal, with the bookmaker margin removed so 1X2 probabilities add up to 100%
+- Over 1.5 / Over 2.5 probabilities modelled from both teams' recent scoring (Poisson), used when no bookmaker line exists
+- Prices that come from the model rather than a bookmaker are shown with a **≈** so you know to check them on SportyBet
+- Matches with no odds and no form data produce **no picks** (they are never filled in with placeholder numbers)
 - Auto-refreshes every 60 seconds when live matches are detected
 
 ### Parlay Engine
@@ -58,14 +61,15 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 ## Tech Stack
 
 **Frontend**
-- React 18 (Vite)
+- React 19 (Vite)
 - Inline styles with a dark theme CSS variable system
 - No UI framework dependencies
 
 **Backend**
-- Node.js + Express (`server.cjs`)
+- Node.js + Express app in `server/app.cjs`
+- Runs locally via `server.cjs`, and on Vercel as a serverless function (`api/index.js`)
 - ESPN public soccer API for all match data
-- In-memory cache for scoreboard and summary responses
+- In-memory cache with expiry (scoreboards 60 s, summaries 10 min) plus a 60 s CDN cache on `/api/matches`
 - SportyBet share-link parser (REST API strategies + HTML fallback)
 - SportyBet ticket text parser (regex-based, format-confirmed)
 
@@ -82,7 +86,10 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 │   │   └── parlayLogic.js     # Parlay generation engine
 │   └── context/
 │       └── BetContext.jsx     # Bet log state and persistence
-├── server.cjs                 # Express API server
+├── server/app.cjs             # Express API (all routes)
+├── server.cjs                 # Local dev entry: listens on :3001
+├── api/index.js               # Vercel serverless entry
+├── vercel.json                # Build, API rewrite, SPA fallback
 └── vite.config.js
 ```
 
@@ -97,34 +104,22 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 ### Installation
 
 ```bash
-git clone https://github.com/your-username/parlay-analyzer.git
-cd parlay-analyzer
+git clone https://github.com/Thompsonclutchman02/Parlay-AnalyzerV3.git
+cd Parlay-AnalyzerV3
 npm install
 ```
 
 ### Running
 
-Start the backend server:
 ```bash
-node server.cjs
+npm start
 ```
 
-In a separate terminal, start the frontend:
-```bash
-npm run dev
-```
+This runs the API on port `3001` and the Vite dev server together. Open [http://localhost:5173](http://localhost:5173); Vite proxies `/api` to the API.
 
-Open [http://localhost:5173](http://localhost:5173)
+### Deploying
 
-The backend runs on port `3001`. The Vite dev server proxies `/api` requests automatically — make sure your `vite.config.js` includes:
-
-```js
-server: {
-  proxy: {
-    '/api': 'http://localhost:3001'
-  }
-}
-```
+The repo deploys to Vercel as is: Vite builds the frontend into `dist/`, and every `/api/*` request is routed to `api/index.js`, which serves the same Express app. Any other path falls back to `index.html` so links like `/log` work on refresh. No environment variables are needed.
 
 ---
 
@@ -152,7 +147,7 @@ The text parser is built around the exact format SportyBet renders on their shar
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/matches` | Fetch fixtures and stats for a date range |
+| GET | `/api/matches` | Fetch fixtures and stats for a date range (max 7 days) |
 | GET | `/api/health` | Server health check |
 | POST | `/api/cache/clear` | Clear scoreboard and summary cache |
 | GET | `/api/sportybet/parse` | Parse a SportyBet share link |

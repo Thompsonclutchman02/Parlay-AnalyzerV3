@@ -41,43 +41,26 @@ function formStr(form) {
   ).join('');
 }
 
-// ── Normalize server.cjs match → internal parlayLogic shape ───
-//  server.cjs uses:  m.probs, m.homeTeamStats.*, no dcAway/over15 odds
-//  parlayLogic uses: m.probabilities, m.homeAvgGoals, m.odds.dcAway, etc.
+// ── Normalize server match → internal parlayLogic shape ───────
+//  The server leaves a probability or price null when it has no real
+//  data for it. Nothing is filled in here: a market without both a
+//  probability and a price is simply not offered.
+const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
+
 function normalizeMatch(m) {
   const rp = m.probs || m.probabilities || {};
   const ro = m.odds  || {};
-
-  const homeWin = rp.homeWin ?? 40;
-  const awayWin = rp.awayWin ?? 32;
-  const draw    = rp.draw    ?? 28;
-  const dcHome  = rp.dcHome  ?? parseFloat((homeWin + draw).toFixed(1));
-  const dcAway  = parseFloat((awayWin + draw).toFixed(1));
-  const over15  = rp.over15  ?? 72;  // server.cjs default
-  const over25  = rp.over25  ?? 50;  // server.cjs default
+  const markets = ['homeWin', 'awayWin', 'draw', 'dcHome', 'dcAway', 'over15', 'over25'];
 
   return {
     ...m,
-    probabilities: { homeWin, awayWin, draw, dcHome, dcAway, over15, over25 },
-    odds: {
-      ...ro,
-      over15:  ro.over15  ?? 1.39,  // server.cjs default
-      over25:  ro.over25  ?? 1.90,
-      dcAway:  ro.dcAway  ?? (dcAway > 0 ? parseFloat((100 / dcAway).toFixed(2)) : null),
-    },
-    homeAvgGoals: m.homeTeamStats?.avgGoalsScored  ?? 1.5,
-    awayAvgGoals: m.awayTeamStats?.avgGoalsScored  ?? 1.3,
-    homeForm:     m.homeTeamStats?.last5Results    ?? [],
-    awayForm:     m.awayTeamStats?.last5Results    ?? [],
-    keyStats: {
-      h2hHomeWins:      m.h2h?.homeWins ?? '?',
-      h2hDraws:         m.h2h?.draws   ?? '?',
-      h2hAwayWins:      m.h2h?.awayWins ?? '?',
-      homeGoalsAgainst: m.homeTeamStats?.avgGoalsConceded != null
-        ? parseFloat(m.homeTeamStats.avgGoalsConceded).toFixed(2) : '?',
-      awayGoalsAgainst: m.awayTeamStats?.avgGoalsConceded != null
-        ? parseFloat(m.awayTeamStats.avgGoalsConceded).toFixed(2) : '?',
-    },
+    probabilities: Object.fromEntries(markets.map(k => [k, num(rp[k])])),
+    odds:          Object.fromEntries(markets.map(k => [k, num(ro[k])])),
+    estimated:     m.oddsEstimated || {},
+    homeAvgGoals:  num(m.homeTeamStats?.avgGoalsScored),
+    awayAvgGoals:  num(m.awayTeamStats?.avgGoalsScored),
+    homeForm:      m.homeTeamStats?.last5Results ?? [],
+    awayForm:      m.awayTeamStats?.last5Results ?? [],
   };
 }
 
@@ -90,74 +73,52 @@ function normalizeMatch(m) {
 //  Odds bounds are based on real slip pick ranges.
 function scoreBetOptions(match) {
   const opts = [];
-  const { probabilities: p, odds: o, home, away, id, leagueFlag, date, kickoff } = match;
-  const avgG = parseFloat((match.homeAvgGoals + match.awayAvgGoals).toFixed(1));
+  const { probabilities: p, odds: o, estimated, home, away, id, leagueFlag, date, kickoff } = match;
+  const avgG = match.expectedGoals ?? (
+    match.homeAvgGoals != null && match.awayAvgGoals != null
+      ? parseFloat((match.homeAvgGoals + match.awayAvgGoals).toFixed(1)) : null);
   const base = { matchId: id, home, away, leagueFlag, date, kickoff };
+  const goalsTxt = avgG != null ? ` · ~${avgG} goals expected` : '';
 
-  // ── Home Win (1X2) ─────────────────────────────────────────
-  // Slips show home picks at 1.16–1.60. Cap 2.50 to exclude longshots.
-  if (p.homeWin >= 52 && o.homeWin >= 1.10 && o.homeWin <= 2.50) {
-    opts.push({ ...base,
-      type: 'Home Win', betType: 'home_win',
-      label: `${home} Win`,
-      prob: p.homeWin, odds: o.homeWin, confidence: Math.round(p.homeWin),
-      reason: `${home} win ${p.homeWin.toFixed(1)}% · form ${formStr(match.homeForm)} · avg ${match.homeAvgGoals}g`,
-    });
-  }
+  // A market qualifies when both numbers exist and sit inside the
+  // probability floor and per-leg odds band seen in winning slips.
+  const offer = (market, minProb, minOdds, maxOdds, fields) => {
+    const prob = p[market], odds = o[market];
+    if (prob == null || odds == null) return;
+    if (prob < minProb || odds < minOdds || odds > maxOdds) return;
+    opts.push({ ...base, ...fields, prob, odds,
+                confidence: Math.round(prob), estimated: !!estimated[market] });
+  };
 
-  // ── Away Win (1X2) ─────────────────────────────────────────
-  // Slip 2 had Away @2.46. Cap 2.60 allows those value picks.
-  if (p.awayWin >= 52 && o.awayWin >= 1.10 && o.awayWin <= 2.60) {
-    opts.push({ ...base,
-      type: 'Away Win', betType: 'away_win',
-      label: `${away} Win`,
-      prob: p.awayWin, odds: o.awayWin, confidence: Math.round(p.awayWin),
-      reason: `${away} win ${p.awayWin.toFixed(1)}% · form ${formStr(match.awayForm)} · avg ${match.awayAvgGoals}g`,
-    });
-  }
+  // Home/Away win (1X2). Slips show picks at 1.16–1.60; caps drop longshots.
+  offer('homeWin', 52, 1.10, 2.50, {
+    type: 'Home Win', betType: 'home_win', label: `${home} Win`,
+    reason: `${home} win ${p.homeWin?.toFixed(1)}% · form ${formStr(match.homeForm) || '–'}`,
+  });
+  offer('awayWin', 52, 1.10, 2.60, {
+    type: 'Away Win', betType: 'away_win', label: `${away} Win`,
+    reason: `${away} win ${p.awayWin?.toFixed(1)}% · form ${formStr(match.awayForm) || '–'}`,
+  });
 
-  // ── Double Chance Home (1X) ────────────────────────────────
-  // Slips show DC picks at 1.24–1.35. Cap 1.80 excludes too-cheap picks.
-  if (p.dcHome >= 60 && o.dcHome >= 1.10 && o.dcHome <= 1.80) {
-    opts.push({ ...base,
-      type: 'Double Chance (1X)', betType: 'dc_home',
-      label: `${home} or Draw`,
-      prob: p.dcHome, odds: o.dcHome, confidence: Math.round(p.dcHome),
-      reason: `${home} 1X: ${p.dcHome.toFixed(1)}% of outcomes · draw cover included`,
-    });
-  }
+  // Double chance. Slips show DC at 1.24–1.35.
+  offer('dcHome', 60, 1.10, 1.80, {
+    type: 'Double Chance (1X)', betType: 'dc_home', label: `${home} or Draw`,
+    reason: `${home} 1X: ${p.dcHome?.toFixed(1)}% · draw covered`,
+  });
+  offer('dcAway', 60, 1.10, 1.80, {
+    type: 'Double Chance (X2)', betType: 'dc_away', label: `${away} or Draw`,
+    reason: `${away} X2: ${p.dcAway?.toFixed(1)}% · draw covered`,
+  });
 
-  // ── Double Chance Away (X2) ────────────────────────────────
-  if (p.dcAway >= 60 && o.dcAway >= 1.10 && o.dcAway <= 1.80) {
-    opts.push({ ...base,
-      type: 'Double Chance (X2)', betType: 'dc_away',
-      label: `${away} or Draw`,
-      prob: p.dcAway, odds: o.dcAway, confidence: Math.round(p.dcAway),
-      reason: `${away} X2: ${p.dcAway.toFixed(1)}% of outcomes · draw cover included`,
-    });
-  }
-
-  // ── Over 1.5 Goals ─────────────────────────────────────────
-  // Slips show Over 1.5 at 1.28–1.52.
-  if (p.over15 >= 60 && o.over15 >= 1.10 && o.over15 <= 1.80) {
-    opts.push({ ...base,
-      type: 'Over 1.5 Goals', betType: 'over15',
-      label: 'Over 1.5 Goals',
-      prob: p.over15, odds: o.over15, confidence: Math.round(p.over15),
-      reason: `Combined avg ${avgG} gls/game · over 1.5 prob ${p.over15.toFixed(1)}%`,
-    });
-  }
-
-  // ── Over 2.5 Goals ─────────────────────────────────────────
-  // Slip 3 had Over 2.5 @1.58.
-  if (p.over25 >= 52 && o.over25 >= 1.25 && o.over25 <= 2.10) {
-    opts.push({ ...base,
-      type: 'Over 2.5 Goals', betType: 'over25',
-      label: 'Over 2.5 Goals',
-      prob: p.over25, odds: o.over25, confidence: Math.round(p.over25),
-      reason: `Over 2.5 prob ${p.over25.toFixed(1)}% · avg ${avgG} gls/game`,
-    });
-  }
+  // Goals markets. Over 1.5 slips at 1.28–1.52, Over 2.5 up to 1.58.
+  offer('over15', 60, 1.10, 1.80, {
+    type: 'Over 1.5 Goals', betType: 'over15', label: 'Over 1.5 Goals',
+    reason: `Over 1.5 ${p.over15?.toFixed(1)}%${goalsTxt}`,
+  });
+  offer('over25', 52, 1.25, 2.10, {
+    type: 'Over 2.5 Goals', betType: 'over25', label: 'Over 2.5 Goals',
+    reason: `Over 2.5 ${p.over25?.toFixed(1)}%${goalsTxt}`,
+  });
 
   return opts;
 }
@@ -218,7 +179,7 @@ function buildTargeted(pool, cfg) {
   // Last resort: closest available result (may be outside window)
   const targetPerLeg = Math.pow((oddsMin + oddsMax) / 2, 1 / minLegs);
   const sorted = dedupeByMatch(
-    fullPool.sort((a, b) => Math.abs(a.odds - targetPerLeg) - Math.abs(b.odds - targetPerLeg))
+    [...fullPool].sort((a, b) => Math.abs(a.odds - targetPerLeg) - Math.abs(b.odds - targetPerLeg))
   ).slice(0, minLegs);
   if (sorted.length >= 2) return { selection: sorted, odds: combinedOdds(sorted) };
   return null;
@@ -253,6 +214,9 @@ function makeResult(cfg, result) {
     estProb:      combinedProb(result.selection),
     legCount:     result.selection.length,
     inOddsWindow: result.odds >= ODDS_MIN && result.odds <= ODDS_MAX,
+    // Legs priced by our model, not quoted by a bookmaker: the real
+    // SportyBet price can differ, so the UI asks the user to check.
+    estimatedLegs: result.selection.filter(s => s.estimated).length,
   };
 }
 
