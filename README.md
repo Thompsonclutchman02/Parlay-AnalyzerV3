@@ -11,7 +11,7 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 - Displays last-5 form with detailed match history, season W/D/L records, goals scored/conceded averages, and current streak for each team
 - Shows head-to-head history, league standings, and key match events (goals, cards) for live and completed games
 - DraftKings moneyline odds converted to decimal, with the bookmaker margin removed so 1X2 probabilities add up to 100%
-- Over 1.5 / Over 2.5 probabilities modelled from both teams' recent scoring (Poisson), used when no bookmaker line exists
+- A trained prediction model (Elo ratings + recent scoring → logistic and Poisson regressions) prices the markets bookmakers don't quote and shows where it disagrees with them. Details and test results: [model/README.md](model/README.md)
 - Prices that come from the model rather than a bookmaker are shown with a **≈** so you know to check them on SportyBet
 - Matches with no odds and no form data produce **no picks** (they are never filled in with placeholder numbers)
 - Auto-refreshes every 60 seconds when live matches are detected
@@ -28,7 +28,14 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 - "Use This Parlay → Place on SportyBet" opens a reference modal with each leg's match, pick, market name, and odds formatted for easy placement
 - One-click button opens SportyBet Zambia in a new tab; copy-to-clipboard for sharing
 
+### Track Record
+- Every finished match since the model's training cut-off, with the picks the app would have shown before kick-off, settled against the real result
+- Said vs won by confidence level, by market, week by week, and model vs bookmaker
+- Your own tickets: win rate, P&L, return, and how your legs did against the chance the app gave them
+- Rebuilt twice a week by a GitHub Action (`.github/workflows/refresh-model.yml`)
+
 ### Bet Log
+- Tickets logged from the slip **settle themselves** after full time from ESPN's score (90 minutes; postponed matches void the leg)
 - Import bets directly from a SportyBet share link — paste the link for automatic fetching, or paste the ticket text for guaranteed parsing
 - Parses all leg details (teams, pick, market, odds), total odds, stake, date, and Win/Loss result from the ticket
 - Manual entry fallback for any bet not on SportyBet
@@ -81,12 +88,17 @@ A full-stack football parlay analysis tool that pulls live match data from ESPN,
 ├── src/
 │   ├── pages/
 │   │   ├── AnalyzerPage.jsx   # Match browser, parlay cards, bet builder
-│   │   └── LogPage.jsx        # Bet log, SportyBet import, stats
+│   │   ├── LogPage.jsx        # Bet log, SportyBet import, stats
+│   │   └── TrackRecordPage.jsx# The app's and your own track record
 │   ├── utils/
 │   │   └── parlayLogic.js     # Parlay generation engine
 │   └── context/
 │       └── BetContext.jsx     # Bet log state and persistence
 ├── server/app.cjs             # Express API (all routes)
+├── server/picks.cjs           # Prices, picks and settlement (shared with the backtest)
+├── server/model/              # Model engine + trained weights and ratings (model.json)
+├── model/                     # Fetch, train and backtest scripts, data, write-up
+├── public/data/               # track-record.json (built by model/track.mjs)
 ├── server.cjs                 # Local dev entry: listens on :3001
 ├── api/index.js               # Vercel serverless entry
 ├── vercel.json                # Build, API rewrite, SPA fallback
@@ -150,6 +162,8 @@ The text parser is built around the exact format SportyBet renders on their shar
 | GET | `/api/matches` | Fetch fixtures and stats for a date range (max 7 days) |
 | GET | `/api/health` | Server health check |
 | POST | `/api/cache/clear` | Clear scoreboard and summary cache |
+| POST | `/api/settle` | Settle logged legs `{ legs: [{ eventId, type }] }` from ESPN final scores |
+| GET | `/api/model` | Model status: training cut-off, ratings date, test metrics |
 | GET | `/api/sportybet/parse` | Parse a SportyBet share link |
 | POST | `/api/sportybet/parse-text` | Parse pasted SportyBet ticket text |
 | GET | `/api/debug/scoreboard/:slug` | Raw ESPN scoreboard response |

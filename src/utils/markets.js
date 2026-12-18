@@ -1,7 +1,8 @@
 // Every market we can price for one match, with the model's chance of it landing.
 // Uses only what the server already sends: bookmaker-derived probabilities
-// (match.probs / match.odds) and the last-5 scoring model (expectedGoals,
-// team averages). Nothing is invented: a market with no data is left out.
+// (match.probs / match.odds) and the trained model's expected goals
+// (match.model), falling back to last-5 scoring when a team has no rating.
+// Nothing is invented: a market with no data is left out.
 
 const EST_MARGIN = 0.94;                    // same margin the server uses for estimates
 const estPrice = pct => (pct > 0 ? +(100 / pct * EST_MARGIN).toFixed(2) : null);
@@ -13,8 +14,10 @@ function poissonCdf(lambda, k) {            // P(X <= k)
   return cdf;
 }
 
-// Split the server's expected total into home/away shares from each side's form
+// Each side's expected goals. The trained model (server/model) gives them
+// directly; without it, split the expected total by each side's form.
 function teamLambdas(m) {
+  if (m.model?.lambdaHome > 0 && m.model?.lambdaAway > 0) return { home: m.model.lambdaHome, away: m.model.lambdaAway };
   const xg = m.expectedGoals;
   const h = m.homeTeamStats, a = m.awayTeamStats;
   if (xg == null || h?.avgGoalsScored == null || a?.avgGoalsScored == null
@@ -35,7 +38,7 @@ export function allMarkets(m) {
     out.push({ group, type, label, confidence: Math.round(prob), prob: r1(prob), odds: +odds, estimated: !!estimated, basis });
   };
   const book = 'Bookmaker prices';
-  const form = 'Last-5 scoring model';
+  const form = m.model ? 'Prediction model' : 'Last-5 scoring model';
 
   add('Result', 'home_win', `${m.home} win`, p.homeWin, o.homeWin, est.homeWin, book);
   add('Result', 'draw',     'Draw',          p.draw,    o.draw,    est.draw,    book);
@@ -50,6 +53,8 @@ export function allMarkets(m) {
 
   const xg = m.expectedGoals;
   const goalsBasis = est.over25 ? form : book;
+  // Every goals line below comes from one goals model, so 3.5 and the team
+  // totals agree with the 1.5 / 2.5 lines the server sends.
   if (p.over15 != null) {
     add('Goals', 'over15',  'Over 1.5 goals',  p.over15,       o.over15,               est.over15, form);
     add('Goals', 'under15', 'Under 1.5 goals', 100 - p.over15, estPrice(100 - p.over15), true,     form);

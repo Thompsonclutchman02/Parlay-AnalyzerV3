@@ -348,6 +348,27 @@ export default function LogPage() {
   );
 }
 
+// ── LegLine: one leg of a logged ticket, with its settled result ──
+const LEG_STATUS = {
+  won:     { mark: '✓', color: 'var(--win)',     text: 'Won' },
+  lost:    { mark: '✗', color: 'var(--loss)',    text: 'Lost' },
+  void:    { mark: '–', color: 'var(--muted)',   text: 'Void (postponed or cancelled)' },
+  manual:  { mark: '?', color: 'var(--pending)', text: 'Check this one yourself' },
+  pending: { mark: '○', color: 'var(--muted)',   text: 'Not finished' },
+};
+function LegLine({ leg }) {
+  const st = LEG_STATUS[leg.status] || LEG_STATUS.pending;
+  return (
+    <li style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: '0.78rem', color: 'var(--soft-dim)', minWidth: 0 }}>
+      <span title={st.text} aria-label={st.text} style={{ color: st.color, fontWeight: 700, width: 12, flex: 'none' }}>{st.mark}</span>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {leg.home} v {leg.away}: <strong style={{ fontWeight: 600, color: 'var(--white)' }}>{leg.label}</strong> @{(+leg.odds).toFixed(2)}
+      </span>
+      {leg.score && <span className="num" style={{ marginLeft: 'auto', flex: 'none', color: 'var(--muted)' }}>{leg.score}</span>}
+    </li>
+  );
+}
+
 // ── BetRow ─────────────────────────────────────────────────────
 function BetRow({ bet, onResult, onDelete }) {
   const resultColor = bet.result === 'Win' ? 'var(--win)' : bet.result === 'Loss' ? 'var(--loss)' : 'var(--pending)';
@@ -363,7 +384,11 @@ function BetRow({ bet, onResult, onDelete }) {
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {bet.description}
           </div>
-          {bet.selections && (
+          {bet.legs?.length > 0 ? (
+            <ul style={{ listStyle: 'none', margin: '0 0 0.4rem', padding: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {bet.legs.map((l, i) => <LegLine key={i} leg={l} />)}
+            </ul>
+          ) : bet.selections && (
             <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginBottom: '0.35rem', lineHeight: 1.5 }}>
               {bet.selections.split('|').map((s, i) => (
                 <span key={i} style={{ display: 'inline-block', background: 'var(--bg-input)',
@@ -376,7 +401,8 @@ function BetRow({ bet, onResult, onDelete }) {
           )}
           <div style={{ display: 'flex', gap: '1rem', fontSize: '0.78rem', color: 'var(--muted)', flexWrap: 'wrap' }}>
             <span>📅 {bet.date}</span>
-            <span>📊 {bet.odds}x</span>
+            <span>📊 {bet.odds}x{bet.placedOdds && bet.placedOdds !== bet.odds ? ` (was ${bet.placedOdds}x, void leg dropped)` : ''}</span>
+            {bet.autoSettled && <span title="Settled from the ESPN full-time score">⚡ Auto-settled</span>}
             <span>💵 K{bet.stake}</span>
             <span>💰 Return: <strong style={{ color: 'var(--teal)' }}>K{ret}</strong></span>
             {bet.result !== 'Pending' && (

@@ -140,8 +140,12 @@ function SlipBody({ bets, onRemove, onClear, notify, onEdit }) {
       selections: bets.map(b => `${b.home} v ${b.away}: ${b.label} @${f2(b.odds)}`).join(' | '),
       odds: +f2(total), stake: s, date: new Date().toLocaleDateString('en-CA'), result: 'Pending',
       bookmaker: book.name, slipKey: key,
+      // Structured legs let the log settle itself after full time
+      legs: bets.map(b => ({ eventId: String(b.matchId), type: b.betType, home: b.home, away: b.away,
+                             label: b.label, odds: b.odds, confidence: b.confidence, estimated: !!b.estimated,
+                             date: b.date, status: 'pending' })),
     });
-    notify('Logged in your Bet log as Pending.');
+    notify('Logged as Pending. It settles itself after full time.');
   };
   const tick = id => setTicked(t => (t.includes(id) ? t.filter(x => x !== id) : [...t, id]));
   const share = async () => {

@@ -4,7 +4,7 @@ import Sidebar from './components/Sidebar';
 import Splash from './components/Splash';
 import AnalyzerPage  from './pages/AnalyzerPage';
 import LogPage       from './pages/LogPage';
-import DashboardPage from './pages/DashboardPage';
+import TrackRecordPage from './pages/TrackRecordPage';
 import './index.css';
 
 export default function App() {
@@ -18,7 +18,8 @@ export default function App() {
             <Routes>
               <Route path="/"          element={<Navigate to="/analyzer" replace />} />
               <Route path="/analyzer"  element={<AnalyzerPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/track-record" element={<TrackRecordPage />} />
+              <Route path="/dashboard" element={<Navigate to="/track-record" replace />} />
               <Route path="/log"       element={<LogPage />} />
             </Routes>
           </main>

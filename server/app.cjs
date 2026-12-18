@@ -993,7 +993,7 @@ app.get('/api/matches', async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────
 //  SETTLE LOGGED BETS
-//  POST /api/settle  { legs: [{ eventId, slug, type }] }
+//  POST /api/settle  { legs: [{ eventId, type, slug? }] }
 //  → { results: [{ eventId, type, status, score, statusText }] }
 //  status: 'won' | 'lost' | 'pending' (not finished) | 'void'
 //  (postponed, cancelled, abandoned) | 'manual' (finished but we
@@ -1022,10 +1022,11 @@ app.post('/api/settle', async (req, res) => {
   const legs = Array.isArray(req.body?.legs) ? req.body.legs : null;
   if (!legs) return res.status(400).json({ error: 'legs array required' });
   if (legs.length > SETTLE_MAX_LEGS) return res.status(400).json({ error: `At most ${SETTLE_MAX_LEGS} legs per request` });
+  // ESPN finds an event by id under any soccer slug, so slug is optional
   const slugs = new Set(Object.values(LEAGUES).map(l => l.slug));
-  const valid = legs.filter(l => /^\d+$/.test(String(l?.eventId)) && slugs.has(l?.slug));
+  const valid = legs.filter(l => /^\d+$/.test(String(l?.eventId)));
 
-  const events = [...new Map(valid.map(l => [String(l.eventId), l.slug])).entries()];
+  const events = [...new Map(valid.map(l => [String(l.eventId), slugs.has(l.slug) ? l.slug : 'all'])).entries()];
   const status = {};
   await mapLimit(events, ESPN_CONCURRENCY, async ([eventId, slug]) => {
     const comp = (await fetchSummary(slug, eventId))?.header?.competitions?.[0];

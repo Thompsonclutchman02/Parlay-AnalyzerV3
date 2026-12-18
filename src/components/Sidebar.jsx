@@ -1,17 +1,22 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Link } from 'react-router-dom';
 import { useBets } from '../context/BetContext';
 import { IconBall, IconChart, IconLog } from './Icons';
 
 const NAV = [
   { to: '/analyzer',  Icon: IconBall,  label: 'Matches' },
   { to: '/log',       Icon: IconLog,   label: 'Bet log' },
-  { to: '/dashboard', Icon: IconChart, label: 'Stats' },
+  { to: '/track-record', Icon: IconChart, label: 'Track record' },
 ];
 
 // Desktop: left rail with quick stats. Phone: fixed bottom tab bar.
 export default function Sidebar() {
   const { stats } = useBets();
   const none = stats.total === 0;
+  const [app, setApp] = useState(null);   // the app's own record (backtest)
+  useEffect(() => {
+    fetch('/data/track-record.json').then(r => (r.ok ? r.json() : null)).then(d => setApp(d?.topPick || null), () => {});
+  }, []);
   const cls = ({ isActive }) => (isActive ? 'active' : '');
   const badge = (label) => label === 'Bet log' && stats.pending > 0
     ? <span className="nav-badge">{stats.pending}</span> : null;
@@ -27,12 +32,15 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </nav>
-        <section className="rail-stats" aria-label="Quick stats">
-          <h2>Your record</h2>
-          <StatRow label="Win rate" value={`${stats.winRate}%`} good={none ? undefined : parseFloat(stats.winRate) >= 50} />
-          <StatRow label="ROI"      value={`${stats.roi}%`}     good={none ? undefined : parseFloat(stats.roi) >= 0} />
-          <StatRow label="P&L"      value={`K${stats.profit}`}  good={none ? undefined : parseFloat(stats.profit) >= 0} />
-          <StatRow label="Tickets"  value={stats.total} />
+        <section className="rail-stats" aria-label="Track record">
+          <h2>Track record</h2>
+          {app && <>
+            <StatRow label="App's top picks won" value={`${app.hitRate}%`} />
+            <StatRow label="App said"            value={`${app.predicted}%`} />
+          </>}
+          <StatRow label="Your tickets won" value={none ? '–' : `${stats.winRate}%`} good={none ? undefined : parseFloat(stats.winRate) >= 50} />
+          <StatRow label="Your P&L"         value={`K${stats.profit}`}  good={none ? undefined : parseFloat(stats.profit) >= 0} />
+          <Link to="/track-record" className="rail-more">See the full record →</Link>
         </section>
       </aside>
 
