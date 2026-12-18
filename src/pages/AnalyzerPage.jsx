@@ -378,6 +378,38 @@ function KeyEvents({ events, homeId, awayId, home, away }) {
 //  MatchRow — one best pick per match; tap the body for details
 // ═════════════════════════════════════════════════════════════
 const confColor = c => (c >= 70 ? 'var(--accent)' : 'var(--warn)');
+// "in 2h 10m" / "in 35m" / "Starting soon" for upcoming kick-offs
+const countdown = (m, now) => {
+  if (m.isLive || m.isCompleted || !m.kickoffISO) return null;
+  const mins = Math.round((new Date(m.kickoffISO) - now) / 60000);
+  if (mins < -5) return null;
+  if (mins <= 5) return 'Soon';
+  if (mins < 60) return `in ${mins}m`;
+  const h = Math.floor(mins / 60), r = mins % 60;
+  if (h >= 24) return null;
+  return r && h < 3 ? `in ${h}h ${r}m` : `in ${h}h`;
+};
+
+// Badge from ESPN; hidden if the image fails to load
+function Crest({ src }) {
+  const [ok, setOk] = useState(!!src);
+  if (!ok) return <span style={{ width:18, flex:'none' }} />;
+  return <img src={src} alt="" width="18" height="18" loading="lazy" onError={() => setOk(false)} style={{ width:18, height:18, objectFit:'contain', flex:'none' }} />;
+}
+
+// Picks this short add almost nothing to a ticket
+const LOW_ODDS = 1.15;
+// Our suggestion for a match: the model's top pick, unless its price is too
+// low to help — then the most likely market that still pays at least 1.15
+function smartPick(match) {
+  const top = match.recs?.[0];
+  if (top && top.odds >= LOW_ODDS) return { pick: top, swappedFrom: null };
+  const alt = allMarkets(match).filter(mk => mk.type !== top?.type && mk.odds >= LOW_ODDS && mk.confidence >= 55)
+    .sort((a, b) => b.confidence - a.confidence)[0];
+  if (alt) return { pick: { ...alt, reasons: [] }, swappedFrom: top || null };
+  return { pick: top || null, swappedFrom: null };
+}
+
 const timeLabel = m => {
   if (m.isLive) return (m.statusText || 'LIVE').replace(/\s*-\s*.*$/, '');
   if (m.isCompleted) return 'FT';
@@ -395,10 +427,10 @@ function OddsButton({ rec, picked, onToggle, label }) {
   );
 }
 
-function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, onFocusHandled }) {
+function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, onFocusHandled, now }) {
   const [open, setOpen] = useState(false);
   const cardRef = useRef(null);
-  const top  = match.recs?.[0];
+  const { pick: top, swappedFrom } = smartPick(match);
   const p    = match.probs || {};
   const raw  = match.rawOdds;
   const onAdd = (m, rec) => onToggle(m, rec);
@@ -429,12 +461,13 @@ function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, 
   return (
     <article ref={cardRef} className={`mrow${focused ? ' focused' : ''}`}>
       <div className="mrow-main">
-        <div className="num" style={{ width:42, flex:'none', textAlign:'center', fontSize:12, fontWeight:600, color: match.isLive ? 'var(--live)' : 'var(--soft-dim)' }}>
+        <div className="num" style={{ width:46, flex:'none', textAlign:'center', fontSize:12, fontWeight:600, color: match.isLive ? 'var(--live)' : 'var(--soft-dim)' }}>
           {timeLabel(match)}
+          {countdown(match, now) && <div style={{ fontSize:11, fontWeight:500, color: countdown(match, now) === 'Soon' ? 'var(--accent)' : 'var(--muted)', marginTop:3, whiteSpace:'nowrap' }}>{countdown(match, now)}</div>}
         </div>
         <button className="mrow-body" onClick={() => setOpen(x => !x)} aria-expanded={open}>
-          <div className="team-line"><span>{match.home}</span>{showScore && <span className="num">{match.homeScore}</span>}</div>
-          <div className="team-line"><span>{match.away}</span>{showScore && <span className="num">{match.awayScore}</span>}</div>
+          <div className="team-line"><span className="team-name"><Crest src={match.homeTeamStats?.teamLogo} /><span>{match.home}</span></span>{showScore && <span className="num">{match.homeScore}</span>}</div>
+          <div className="team-line"><span className="team-name"><Crest src={match.awayTeamStats?.teamLogo} /><span>{match.away}</span></span>{showScore && <span className="num">{match.awayScore}</span>}</div>
           {canPick ? (
             <div className="pick-line">
               <span style={{ color:'var(--white)', fontWeight:500, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{shown.label}</span>
@@ -455,11 +488,19 @@ function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, 
         )}
       </div>
       {mine && top && mine.betType !== top.type && (
-        <div style={{ padding:'0 12px 12px 66px', marginTop:-4, fontSize:12, color:'var(--muted)' }}>Your pick · we suggested {top.label}</div>
+        <div style={{ padding:'0 12px 12px 70px', marginTop:-4, fontSize:12, color:'var(--muted)' }}>Your pick · we suggested {top.label}</div>
+      )}
+      {!mine && swappedFrom && !match.isCompleted && (
+        <div style={{ padding:'0 12px 12px 70px', marginTop:-4, fontSize:12, lineHeight:'17px', color:'var(--muted)' }}>
+          Instead of {swappedFrom.label} at {odd2(swappedFrom.odds, swappedFrom.estimated)}: odds too low to help a ticket
+        </div>
+      )}
+      {!mine && !swappedFrom && top && top.odds < LOW_ODDS && !match.isCompleted && (
+        <div style={{ padding:'0 12px 12px 70px', marginTop:-4, fontSize:12, color:'var(--warn)' }}>Low odds: adds little to a ticket</div>
       )}
 
       {open && canPick && top.reasons?.filter(Boolean).length > 0 && (
-        <ul style={{ listStyle:'none', margin:0, padding:'0 16px 4px 66px', display:'flex', flexDirection:'column', gap:6, fontSize:13, lineHeight:'18px', color:'var(--soft-dim)' }}>
+        <ul style={{ listStyle:'none', margin:0, padding:'0 16px 4px 70px', display:'flex', flexDirection:'column', gap:6, fontSize:13, lineHeight:'18px', color:'var(--soft-dim)' }}>
           {top.reasons.filter(Boolean).slice(0,3).map((r,i) => (
             <li key={i} style={{ display:'flex', gap:8 }}><span style={{ color:'var(--accent)', display:'flex', marginTop:2 }}><IconCheck size={13} /></span>{r}</li>
           ))}
@@ -610,6 +651,39 @@ function ParlayCard({ parlay, onUse, onFocusMatch }) {
 }
 
 // ═════════════════════════════════════════════════════════════
+//  BestTicket — one-tap ready-made ticket at the top of the list
+// ═════════════════════════════════════════════════════════════
+function BestTicket({ parlay, onUse, onMore, more }) {
+  const legs = parlay.selections;
+  return (
+    <section aria-label="Today's best ticket" style={{ marginTop:14, borderRadius:18, background:'linear-gradient(180deg, #1D2416, #161A1D 70%)', border:'1px solid #34421A', padding:16 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:12 }}>
+        <div style={{ minWidth:0 }}>
+          <h2 style={{ margin:0, fontSize:17, fontWeight:700, letterSpacing:'-0.01em' }}>Best ticket right now</h2>
+          <div style={{ fontSize:13, color:'var(--soft-dim)', marginTop:4 }}>
+            <span className="num">{legs.length}</span> picks · hit chance <span className="num" style={{ color:'var(--white)' }}>{parlay.estProb}%</span>
+            {parlay.estimatedLegs > 0 && <> · ≈ some prices estimated</>}
+          </div>
+        </div>
+        <div className="num" style={{ fontSize:30, fontWeight:600, color:'var(--accent)', letterSpacing:'-0.03em', lineHeight:'34px', flex:'none' }}>{fmt2(parlay.totalOdds)}×</div>
+      </div>
+      <ul style={{ listStyle:'none', margin:'12px 0 14px', padding:0, display:'flex', flexWrap:'wrap', gap:6 }}>
+        {legs.map((l, i) => (
+          <li key={i} style={{ fontSize:12, lineHeight:'16px', padding:'6px 9px', borderRadius:8, background:'rgba(255,255,255,0.06)', color:'var(--soft)' }}>
+            <div style={{ fontSize:11, color:'var(--muted)', maxWidth:150, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{l.home} v {l.away}</div>
+            {l.label} <span className="num" style={{ color:'var(--muted)' }}>{odd2(l.odds, l.estimated)}</span>
+          </li>
+        ))}
+      </ul>
+      <div style={{ display:'flex', gap:8 }}>
+        <button className="btn-accent" style={{ flex:1.4 }} onClick={() => onUse(parlay)}>Use this ticket</button>
+        {more > 0 && <button className="btn-ghost" style={{ flex:1 }} onClick={onMore}>{more} more</button>}
+      </div>
+    </section>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
 //  PAGE
 // ═════════════════════════════════════════════════════════════
 const SLIP_KEY = 'parlay-analyzer-slip';
@@ -639,6 +713,8 @@ export default function AnalyzerPage() {
   const [refreshing,     setRefreshing]     = useState(false);
   const [focusedMatchId, setFocusedMatchId] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(id); }, []);
   const [toast,     setToast]     = useState(null);
   const toastT = useRef(null);
 
@@ -703,6 +779,10 @@ export default function AnalyzerPage() {
     if (window.matchMedia('(max-width: 900px)').matches) setSheetOpen(true);
     else notify('Ticket loaded into your slip.');
   };
+
+  // Best ready-made ticket: inside 4.0–9.0×, highest chance of landing
+  const bestTicket = parlays.filter(p => p.selections?.length && p.inOddsWindow !== false)
+    .sort((a, b) => (+b.estProb || 0) - (+a.estProb || 0))[0] || null;
 
   // Group: live first, then by league in kick-off order
   const groups = (() => {
@@ -786,11 +866,15 @@ export default function AnalyzerPage() {
             </div>
           )}
 
+          {!loading && tab === 'matches' && bestTicket && (
+            <BestTicket parlay={bestTicket} onUse={useParlay} onMore={() => setTab('parlays')} more={parlays.length - 1} />
+          )}
+
           {!loading && tab === 'matches' && groups.map(g => (
             <section key={g.name}>
               <h2 className="group-h"><span>{g.name}</span><span className="num">{g.rows.length}</span></h2>
               {g.rows.map(m => (
-                <MatchCard key={m.id} match={m} isPicked={isPicked} pickFor={pickFor} onToggle={togglePick} onOpenPicker={setPickerMatch}
+                <MatchCard key={m.id} match={m} now={now} isPicked={isPicked} pickFor={pickFor} onToggle={togglePick} onOpenPicker={setPickerMatch}
                   focused={m.id === focusedMatchId} onFocusHandled={() => setFocusedMatchId(null)} />
               ))}
             </section>

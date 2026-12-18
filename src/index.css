@@ -286,7 +286,9 @@ body {
 .mrow-main { display: flex; align-items: center; gap: 12px; padding: 12px; }
 .mrow-body { flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .team-line { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; line-height: 21px; }
-.team-line span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-line > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--soft-dim); }
 .bar { flex: 1; max-width: 140px; height: 4px; border-radius: 2px; background: var(--border-hi); overflow: hidden; }
 .bar > i { display: block; height: 100%; border-radius: 2px; }
