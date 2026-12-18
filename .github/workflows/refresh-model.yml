@@ -1,0 +1,37 @@
+# Twice a week: pull the latest results from ESPN, update team ratings
+# and rebuild the track record, then commit. The push redeploys Vercel,
+# so the live app always predicts from ratings at most a few days old.
+# The model's weights are not refitted here (see model/README.md).
+name: Refresh model ratings and track record
+
+on:
+  schedule:
+    - cron: '17 6 * * 1,4'   # Mon and Thu 06:17 UTC, after weekend and midweek games
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-model
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh (no npm install needed, scripts use Node built-ins only)
+        run: npm run model:refresh
+      - name: Commit if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add server/model/model.json model/data public/data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Model refresh: ratings and track record through $(date -u +%F)"
+          git push

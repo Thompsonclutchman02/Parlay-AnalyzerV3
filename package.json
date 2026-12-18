@@ -8,7 +8,11 @@
     "server": "node server.cjs",
     "start": "concurrently \"node server.cjs\" \"vite\"",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "model:fetch": "node model/fetch.mjs",
+    "model:train": "node model/train.mjs",
+    "model:track": "node model/track.mjs",
+    "model:refresh": "node model/fetch.mjs --recent && node model/train.mjs --state-only && node model/track.mjs"
   },
   "dependencies": {
     "axios": "^1.22.0",

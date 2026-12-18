@@ -18,6 +18,14 @@
 
 const express = require('express');
 const axios   = require('axios');
+const { pricesFor, buildRecs, parseBookOdds, settles } = require('./picks.cjs');
+const { predictMatch } = require('./model/engine.cjs');
+
+// Trained weights + team ratings (rebuilt weekly, see model/README.md).
+// Missing or broken file → the app runs on bookmaker prices alone.
+let MODEL = null;
+try { MODEL = require('./model/model.json'); }
+catch (e) { console.warn(`Model not loaded: ${e.message}`); }
 
 const app = express();
 
@@ -58,37 +66,6 @@ const HDRS = {
 // ── Helpers ───────────────────────────────────────────────────
 const safeInt   = (v, fb = 0)    => { const n = parseInt(v, 10);  return isNaN(n) ? fb : n; };
 const safeFloat = (v, fb = null) => { const n = parseFloat(v);    return isNaN(n) ? fb : n; };
-
-// American moneyline → decimal odds
-function mlToDecimal(ml) {
-  const n = safeFloat(ml);
-  if (n === null) return null;
-  if (n > 0) return parseFloat(((n / 100) + 1).toFixed(2));
-  if (n < 0) return parseFloat(((100 / Math.abs(n)) + 1).toFixed(2));
-  return null;
-}
-
-// Remove the bookmaker margin from a set of decimal prices covering
-// every outcome of one market. Returns percentages summing to 100.
-function devig(...prices) {
-  if (prices.some(p => !p || p <= 1)) return null;
-  const inv = prices.map(p => 1 / p);
-  const sum = inv.reduce((a, b) => a + b, 0);
-  return inv.map(x => parseFloat((x / sum * 100).toFixed(1)));
-}
-
-// P(total goals >= k) for a Poisson-distributed total with mean lambda
-function poissonAtLeast(lambda, k) {
-  let cdf = 0, term = Math.exp(-lambda);
-  for (let i = 0; i < k; i++) { cdf += term; term *= lambda / (i + 1); }
-  return 1 - cdf;
-}
-
-// Typical margin a bookmaker builds into a two-way goals market. Used
-// to turn a model probability into the price you would roughly see on
-// SportyBet, so estimated odds are not flattering.
-const EST_MARGIN = 0.94;
-const estPrice = pct => pct > 0 ? parseFloat((100 / pct * EST_MARGIN).toFixed(2)) : null;
 
 // Expected total goals from both teams' last-5 scoring and conceding,
 // shrunk toward a typical 2.6 goals per game because five matches is a
@@ -296,34 +273,8 @@ function parseSummary(raw, sbEvent) {
     ? [venueObj.fullName || venueObj.shortName, venueObj.address?.city].filter(Boolean).join(', ')
     : sbEvent.venue;
 
-  // ── Odds from DraftKings ──
-  // raw.odds[0] = DraftKings
-  // raw.pickcenter[0] = also DraftKings with more detail
-  let odds = null;
-  const dk = raw.pickcenter?.[0] || raw.odds?.[0];
-  if (dk) {
-    // Moneyline from pickcenter: homeTeamOdds.moneyLine, awayTeamOdds.moneyLine, drawOdds.moneyLine
-    const hML  = dk.homeTeamOdds?.moneyLine;
-    const aML  = dk.awayTeamOdds?.moneyLine;
-    const dML  = dk.drawOdds?.moneyLine;
-    const ou   = dk.overUnder;      // e.g. 2.5
-    const oOdds = dk.overOdds;     // e.g. -125
-    const uOdds = dk.underOdds;    // e.g. 100
-
-    odds = {
-      homeWin:   mlToDecimal(hML),
-      draw:      mlToDecimal(dML),
-      awayWin:   mlToDecimal(aML),
-      overUnder: safeFloat(ou),
-      overOdds:  mlToDecimal(oOdds),
-      underOdds: mlToDecimal(uOdds),
-    };
-    // Bookmaker prices carry a margin (the three implied probabilities
-    // add up to ~105%). Normalise them so they sum to 100%.
-    const fair = devig(odds.homeWin, odds.draw, odds.awayWin);
-    if (fair) [odds.homeWinPct, odds.drawPct, odds.awayWinPct] = fair;
-    if (!odds.homeWin && !odds.awayWin && !odds.overOdds) odds = null;
-  }
+  // ── Odds from DraftKings (pickcenter, else odds) ──
+  const odds = parseBookOdds(raw);
 
   // ── Last-5 form with details (from boxscore.form[]) ──
   // boxscore.form[] = [{displayOrder:1, team:{id,displayName}, events:[]}]
@@ -466,49 +417,14 @@ function buildMatch(sbEvent, leagueId, summaryData) {
   };
 
   // ── Probabilities and prices ───────────────────────────────
-  //  Every value is either taken from a bookmaker price or derived
-  //  from real form data. Anything we can't support stays null, and
-  //  the parlay engine skips it. (Earlier versions filled gaps with
-  //  fixed defaults, so matches with no data still produced picks.)
-  const probs   = { homeWin: null, draw: null, awayWin: null, dcHome: null, dcAway: null, over15: null, over25: null };
-  const decOdds = { homeWin: null, draw: null, awayWin: null, dcHome: null, dcAway: null, over15: null, over25: null };
-  const estimated = {};   // market → true when the price is our estimate, not a quote
-
-  const o = sd?.odds;
-  if (o?.homeWinPct != null) {
-    probs.homeWin = o.homeWinPct;
-    probs.draw    = o.drawPct;
-    probs.awayWin = o.awayWinPct;
-    probs.dcHome  = parseFloat((o.homeWinPct + o.drawPct).toFixed(1));
-    probs.dcAway  = parseFloat((o.awayWinPct + o.drawPct).toFixed(1));
-    decOdds.homeWin = o.homeWin;
-    decOdds.draw    = o.draw;
-    decOdds.awayWin = o.awayWin;
-    // DraftKings doesn't quote double chance, so price it from 1X2
-    decOdds.dcHome  = estPrice(probs.dcHome);
-    decOdds.dcAway  = estPrice(probs.dcAway);
-    estimated.dcHome = estimated.dcAway = true;
-  }
-
-  // Over 2.5: use the bookmaker line when it's exactly 2.5
-  if (o?.overUnder === 2.5 && o.overOdds) {
-    const ou = devig(o.overOdds, o.underOdds);
-    probs.over25   = ou ? ou[0] : parseFloat((100 / o.overOdds).toFixed(1));
-    decOdds.over25 = o.overOdds;
-  }
-
-  // Otherwise model goal markets from recent scoring (Poisson)
-  const xg = expectedGoals(sd?.homeForm, sd?.awayForm);
-  if (xg != null) {
-    probs.over15   = parseFloat((poissonAtLeast(xg, 2) * 100).toFixed(1));
-    decOdds.over15 = estPrice(probs.over15);
-    estimated.over15 = true;
-    if (probs.over25 == null) {
-      probs.over25   = parseFloat((poissonAtLeast(xg, 3) * 100).toFixed(1));
-      decOdds.over25 = estPrice(probs.over25);
-      estimated.over25 = true;
-    }
-  }
+  //  Bookmaker prices where they exist; the trained model fills the
+  //  markets they don't quote (and is shown beside them). Without a
+  //  model rating for both teams, goals markets fall back to last-5
+  //  scoring. Anything with no data stays null and is never offered.
+  const model = MODEL ? predictMatch(MODEL, sbEvent.slug, home.id, away.id) : null;
+  const formXg = expectedGoals(sd?.homeForm, sd?.awayForm);
+  const priced = pricesFor(sd?.odds || null, model, formXg);
+  const xg = model ? model.lambdaHome + model.lambdaAway : formXg;
 
   // Build team stat objects
   const makeTeamStats = (sbTeam, formData, boxStats, role) => ({
@@ -571,58 +487,18 @@ function buildMatch(sbEvent, leagueId, summaryData) {
     h2h:        sd?.h2h     || null,
     standings:  sd?.standings || null,
     keyEvents:  sd?.keyEvents || [],
-    probs,
-    odds:       decOdds,
-    oddsEstimated: estimated,
+    probs:      priced.probs,
+    odds:       priced.odds,
+    oddsEstimated: priced.estimated,
+    priceSource: priced.source,     // market → 'book' | 'model' | 'form'
+    edge:       priced.edge,        // model minus bookmaker, points
+    model,                          // full model output, or null
     expectedGoals: xg != null ? parseFloat(xg.toFixed(2)) : null,
-    hasBookOdds: !!o,
+    hasBookOdds: !!sd?.odds,
     rawOdds:    sd?.odds     || null,
     espnOk:     !!sd,
     source:     '📊 ESPN',
   };
-}
-
-// ─────────────────────────────────────────────────────────────
-//  RECOMMENDATIONS
-// ─────────────────────────────────────────────────────────────
-function buildRecs(m) {
-  const p = m.probs, o = m.odds;
-  const hS = m.homeTeamStats, aS = m.awayTeamStats;
-  const recs = [];
-
-  // market = key into m.probs / m.odds / m.oddsEstimated
-  const add = (type, market, label, reasons) => {
-    const prob = p[market], odd = o[market];
-    if (odd == null || prob == null) return;
-    recs.push({ type, label, confidence: Math.min(95, Math.round(prob)), odds: odd, prob,
-                estimated: !!m.oddsEstimated?.[market], reasons: reasons || [] });
-  };
-
-  const hR = [
-    hS?.last5Results?.length    ? `Last ${hS.last5Results.length}: ${hS.last5Results.join('')}` : null,
-    hS?.seasonRecord            ? `Record: ${hS.seasonRecord.w}W-${hS.seasonRecord.d}D-${hS.seasonRecord.l}L` : null,
-    hS?.avgGoalsScored != null  ? `Scores avg ${Number(hS.avgGoalsScored).toFixed(1)}/game` : null,
-  ].filter(Boolean);
-
-  const aR = [
-    aS?.last5Results?.length    ? `Last ${aS.last5Results.length}: ${aS.last5Results.join('')}` : null,
-    aS?.seasonRecord            ? `Record: ${aS.seasonRecord.w}W-${aS.seasonRecord.d}D-${aS.seasonRecord.l}L` : null,
-    aS?.avgGoalsScored != null  ? `Scores avg ${Number(aS.avgGoalsScored).toFixed(1)}/game` : null,
-  ].filter(Boolean);
-
-  const gR = [
-    hS?.avgGoalsScored != null && aS?.avgGoalsScored != null
-      ? `Combined avg ${(Number(hS.avgGoalsScored) + Number(aS.avgGoalsScored)).toFixed(1)} goals/game` : null,
-  ].filter(Boolean);
-
-  const xgR = m.expectedGoals != null ? [`Model expects ${m.expectedGoals} goals`, ...gR] : gR;
-  if (p.homeWin >= 55) add('home_win', 'homeWin', `${m.home} Win`,     hR);
-  if (p.awayWin >= 55) add('away_win', 'awayWin', `${m.away} Win`,     aR);
-  if (p.over25  >= 55) add('over25',   'over25',  'Over 2.5 Goals',    xgR);
-  if (p.over15  >= 75) add('over15',   'over15',  'Over 1.5 Goals',    xgR);
-  if (p.dcHome  >= 70) add('dc_home',  'dcHome',  `${m.home} or Draw`, hR);
-  if (p.dcAway  >= 70) add('dc_away',  'dcAway',  `${m.away} or Draw`, aR);
-  return recs.sort((a, b) => b.confidence - a.confidence);
 }
 
 function buildParlays(matches) {
@@ -1113,6 +989,74 @@ app.get('/api/matches', async (req, res) => {
     console.error('Route error:', err.message);
     res.status(500).json({ error: err.message });
   }
+});
+
+// ─────────────────────────────────────────────────────────────
+//  SETTLE LOGGED BETS
+//  POST /api/settle  { legs: [{ eventId, slug, type }] }
+//  → { results: [{ eventId, type, status, score, statusText }] }
+//  status: 'won' | 'lost' | 'pending' (not finished) | 'void'
+//  (postponed, cancelled, abandoned) | 'manual' (finished but we
+//  can't read a normal-time score, or an unknown market).
+// ─────────────────────────────────────────────────────────────
+const SETTLE_MAX_LEGS = 60;
+const VOID_STATUSES = new Set(['STATUS_POSTPONED', 'STATUS_CANCELED', 'STATUS_ABANDONED', 'STATUS_FORFEIT']);
+
+function normalTimeScore(comp) {
+  const h = comp.competitors?.find(c => c.homeAway === 'home');
+  const a = comp.competitors?.find(c => c.homeAway === 'away');
+  if (!h || !a) return null;
+  const name = comp.status?.type?.name;
+  if (name === 'STATUS_FULL_TIME' || name === 'STATUS_FINAL') {
+    const hs = parseInt(h.score, 10), as = parseInt(a.score, 10);
+    return isNaN(hs) || isNaN(as) ? null : [hs, as];
+  }
+  // Extra time or penalties: bets settle on the 90 minutes, which is
+  // the first two periods ESPN lists.
+  const half = c => (c.linescores || []).slice(0, 2).reduce((s, l) => s + (parseInt(l.displayValue ?? l.value, 10) || 0), 0);
+  if ((h.linescores?.length || 0) >= 2 && (a.linescores?.length || 0) >= 2) return [half(h), half(a)];
+  return null;
+}
+
+app.post('/api/settle', async (req, res) => {
+  const legs = Array.isArray(req.body?.legs) ? req.body.legs : null;
+  if (!legs) return res.status(400).json({ error: 'legs array required' });
+  if (legs.length > SETTLE_MAX_LEGS) return res.status(400).json({ error: `At most ${SETTLE_MAX_LEGS} legs per request` });
+  const slugs = new Set(Object.values(LEAGUES).map(l => l.slug));
+  const valid = legs.filter(l => /^\d+$/.test(String(l?.eventId)) && slugs.has(l?.slug));
+
+  const events = [...new Map(valid.map(l => [String(l.eventId), l.slug])).entries()];
+  const status = {};
+  await mapLimit(events, ESPN_CONCURRENCY, async ([eventId, slug]) => {
+    const comp = (await fetchSummary(slug, eventId))?.header?.competitions?.[0];
+    status[eventId] = comp || null;
+  });
+
+  const results = legs.map(l => {
+    const eventId = String(l?.eventId ?? ''), type = l?.type;
+    const comp = status[eventId];
+    if (!comp) {
+      const known = valid.some(v => String(v.eventId) === eventId);
+      return { eventId, type, status: known ? 'pending' : 'manual', statusText: known ? 'No data yet' : 'Unknown match' };
+    }
+    const st = comp.status?.type || {};
+    const statusText = st.shortDetail || st.detail || '';
+    if (VOID_STATUSES.has(st.name)) return { eventId, type, status: 'void', statusText };
+    if (!st.completed) return { eventId, type, status: 'pending', statusText };
+    const score = normalTimeScore(comp);
+    const won = score ? settles(type, score[0], score[1]) : null;
+    return { eventId, type, statusText, score: score ? `${score[0]}–${score[1]}` : null,
+             status: won == null ? 'manual' : won ? 'won' : 'lost' };
+  });
+  res.json({ results });
+});
+
+// Model status: when the ratings were last rebuilt and how it tested.
+app.get('/api/model', (_, res) => {
+  if (!MODEL) return res.json({ loaded: false });
+  res.set('Cache-Control', 'public, s-maxage=3600');
+  res.json({ loaded: true, trainedThrough: MODEL.trainedThrough, ratingsThrough: MODEL.ratingsThrough,
+             metrics: MODEL.metrics, featureNames: MODEL.featureNames });
 });
 
 // Debug routes — inspect raw data
