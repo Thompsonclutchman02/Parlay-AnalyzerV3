@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { SlipPanel, SlipSheet } from '../components/Slip';
 import MarketPicker from '../components/MarketPicker';
 import { allMarkets } from '../utils/markets';
-import { IconPlus, IconCheck, IconChevron, IconRefresh, IconAlert, IconCalendar } from '../components/Icons';
+import { useFavs } from '../context/FavContext';
+import { IconPlus, IconCheck, IconChevron, IconRefresh, IconAlert, IconCalendar, IconStar } from '../components/Icons';
 
 // toLocaleDateString('en-CA') always returns YYYY-MM-DD in the browser's LOCAL timezone.
 // The previous new Date().toISOString().slice(0,10) returned UTC date, which in UTC+2
@@ -100,7 +101,8 @@ function SR({ label, val, hi, children }) {
 // ═════════════════════════════════════════════════════════════
 //  TeamPanel  — uses homeTeamStats / awayTeamStats from server
 // ═════════════════════════════════════════════════════════════
-function TeamPanel({ stats: rawStats, role }) {
+function TeamPanel({ stats: rawStats, role, team }) {
+  const { isTeam, toggleTeam } = useFavs();
   // Show every last-5 list oldest → latest, whichever order ESPN sent
   const stats = (() => {
     const d = rawStats?.last5Details || [];
@@ -126,6 +128,11 @@ function TeamPanel({ stats: rawStats, role }) {
       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:12 }}>
         <span style={{ fontSize:16, fontWeight:700, color:C.text, flex:1, minWidth:0 }}>{stats.teamName}</span>
         <span style={{ fontSize:11, fontWeight:600, color:C.subtle, border:`1px solid ${C.border}`, borderRadius:6, padding:'2px 7px' }}>{isHome ? 'Playing at home' : 'Playing away'}</span>
+        {team?.id && (
+          <button className={`follow-btn${isTeam(team.id) ? ' on' : ''}`} aria-pressed={isTeam(team.id)} onClick={() => toggleTeam(team)}>
+            <IconStar size={14} filled={isTeam(team.id)} />{isTeam(team.id) ? 'Following' : 'Follow'}
+          </button>
+        )}
         <Tag label="ESPN" color={C.espn} small />
       </div>
 
@@ -431,6 +438,9 @@ function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, 
   const [open, setOpen] = useState(false);
   const cardRef = useRef(null);
   const { pick: top, swappedFrom } = smartPick(match);
+  const { isMatch, toggleMatch, isTeam } = useFavs();
+  const starred = isMatch(match.id);
+  const star = () => toggleMatch({ id: match.id, home: match.home, away: match.away, homeLogo: match.homeTeamStats?.teamLogo, awayLogo: match.awayTeamStats?.teamLogo, kickoffISO: match.kickoffISO, league: match.league, leagueId: match.leagueId });
   const p    = match.probs || {};
   const raw  = match.rawOdds;
   const onAdd = (m, rec) => onToggle(m, rec);
@@ -464,10 +474,13 @@ function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, 
         <div className="num" style={{ width:46, flex:'none', textAlign:'center', fontSize:12, fontWeight:600, color: match.isLive ? 'var(--live)' : 'var(--soft-dim)' }}>
           {timeLabel(match)}
           {countdown(match, now) && <div style={{ fontSize:11, fontWeight:500, color: countdown(match, now) === 'Soon' ? 'var(--accent)' : 'var(--muted)', marginTop:3, whiteSpace:'nowrap' }}>{countdown(match, now)}</div>}
+          <button className={`star-btn${starred ? ' on' : ''}`} onClick={star} aria-pressed={starred} aria-label={`${starred ? 'Unstar' : 'Star'} ${match.home} v ${match.away}`}>
+            <IconStar size={17} filled={starred} />
+          </button>
         </div>
         <button className="mrow-body" onClick={() => setOpen(x => !x)} aria-expanded={open}>
-          <div className="team-line"><span className="team-name"><Crest src={match.homeTeamStats?.teamLogo} /><span>{match.home}</span></span>{showScore && <span className="num">{match.homeScore}</span>}</div>
-          <div className="team-line"><span className="team-name"><Crest src={match.awayTeamStats?.teamLogo} /><span>{match.away}</span></span>{showScore && <span className="num">{match.awayScore}</span>}</div>
+          <div className="team-line"><span className="team-name"><Crest src={match.homeTeamStats?.teamLogo} /><span>{match.home}</span>{isTeam(match.homeId) && <span className="fav-dot" title="You follow this team"><IconStar size={11} filled /></span>}</span>{showScore && <span className="num">{match.homeScore}</span>}</div>
+          <div className="team-line"><span className="team-name"><Crest src={match.awayTeamStats?.teamLogo} /><span>{match.away}</span>{isTeam(match.awayId) && <span className="fav-dot" title="You follow this team"><IconStar size={11} filled /></span>}</span>{showScore && <span className="num">{match.awayScore}</span>}</div>
           {canPick ? (
             <div className="pick-line">
               <span style={{ color:'var(--white)', fontWeight:500, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{shown.label}</span>
@@ -524,9 +537,9 @@ function MatchCard({ match, isPicked, pickFor, onToggle, onOpenPicker, focused, 
 
           {/* Two-column team panels */}
           <div className="team-panels" style={{ marginTop:(match.isCompleted||match.isLive)&&match.keyEvents?.length?14:0 }}>
-            <TeamPanel stats={match.homeTeamStats} role="home" />
+            <TeamPanel stats={match.homeTeamStats} role="home" team={{ id: String(match.homeId || ''), name: match.home, logo: match.homeTeamStats?.teamLogo || null, leagueId: match.leagueId }} />
             <div className="team-panels-rule" />
-            <TeamPanel stats={match.awayTeamStats} role="away" />
+            <TeamPanel stats={match.awayTeamStats} role="away" team={{ id: String(match.awayId || ''), name: match.away, logo: match.awayTeamStats?.teamLogo || null, leagueId: match.leagueId }} />
           </div>
 
           {/* H2H */}

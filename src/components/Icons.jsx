@@ -18,3 +18,4 @@ export const IconAlert   = ({ size = 18 }) => <svg {...base(size)}><circle cx="1
 export const IconChevron = ({ size = 16, up }) => <svg {...base(size, 2.2)} style={{ transform: up ? 'rotate(180deg)' : 'none', transition: 'transform 200ms var(--ease-out)' }}><path d="M6 9l6 6 6-6" /></svg>;
 export const IconExternal= ({ size = 16 }) => <svg {...base(size)}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" /></svg>;
 export const IconCalendar= ({ size = 16 }) => <svg {...base(size)}><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>;
+export const IconStar    = ({ size = 18, filled }) => <svg {...base(size)} fill={filled ? 'currentColor' : 'none'}><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>;

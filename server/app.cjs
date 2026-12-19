@@ -1018,6 +1018,9 @@ function normalTimeScore(comp) {
   return null;
 }
 
+// Favourites: starred matches and followed teams (server/favourites.cjs)
+require('./favourites.cjs')(app, { LEAGUES, HDRS });
+
 app.post('/api/settle', async (req, res) => {
   const legs = Array.isArray(req.body?.legs) ? req.body.legs : null;
   if (!legs) return res.status(400).json({ error: 'legs array required' });

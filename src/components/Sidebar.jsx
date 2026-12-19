@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useBets } from '../context/BetContext';
-import { IconBall, IconChart, IconLog } from './Icons';
+import { IconBall, IconChart, IconLog, IconStar } from './Icons';
 
 const NAV = [
   { to: '/analyzer',  Icon: IconBall,  label: 'Matches' },
+  { to: '/favourites', Icon: IconStar, label: 'Favourites' },
   { to: '/log',       Icon: IconLog,   label: 'Bet log' },
   { to: '/track-record', Icon: IconChart, label: 'Track record' },
 ];
