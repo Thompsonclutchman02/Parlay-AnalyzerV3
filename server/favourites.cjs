@@ -43,6 +43,32 @@ module.exports = function registerFavourites(app, { LEAGUES, HDRS }) {
     res.json({ events });
   });
 
+  // GET /api/teams → every team in the app's leagues, for search (24 h cache).
+  // A team in both a domestic league and Europe keeps its domestic league.
+  app.get('/api/teams', async (req, res) => {
+    const teams = await cached('teams:all', 24 * 3600_000, async () => {
+      const byId = new Map();
+      const entries = Object.entries(LEAGUES);
+      await Promise.all(entries.map(async ([lid, lg]) => {
+        try {
+          const r = await axios.get(`${ESPN}/${lg.slug}/teams`, { headers: HDRS, timeout: 12000 });
+          for (const { team: t } of r.data?.sports?.[0]?.leagues?.[0]?.teams || []) {
+            if (!t?.id) continue;
+            const european = /^uefa\./.test(lg.slug);
+            const prev = byId.get(String(t.id));
+            if (prev && !prev.european) continue;
+            byId.set(String(t.id), { id: String(t.id), name: t.displayName || t.name, short: t.shortDisplayName || '', abbr: t.abbreviation || '',
+              logo: t.logos?.[0]?.href || null, leagueId: lid, league: lg.name, european });
+          }
+        } catch { /* skip a league that fails */ }
+      }));
+      return [...byId.values()].map(({ european, ...t }) => t).sort((a, b) => a.name.localeCompare(b.name));
+    });
+    if (!teams.length) cache.delete('teams:all');   // don't keep a failed load for a day
+    res.set('Cache-Control', teams.length ? 'public, max-age=3600' : 'no-store');
+    res.json({ teams });
+  });
+
   // GET /api/team-next?teamId=359&league=PL → the team's next games (30 min cache)
   app.get('/api/team-next', async (req, res) => {
     const teamId = String(req.query.teamId || '');

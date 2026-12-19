@@ -3,6 +3,7 @@ import { SlipPanel, SlipSheet } from '../components/Slip';
 import MarketPicker from '../components/MarketPicker';
 import { allMarkets } from '../utils/markets';
 import { useFavs } from '../context/FavContext';
+import TeamSearch from '../components/TeamSearch';
 import { IconPlus, IconCheck, IconChevron, IconRefresh, IconAlert, IconCalendar, IconStar } from '../components/Icons';
 
 // toLocaleDateString('en-CA') always returns YYYY-MM-DD in the browser's LOCAL timezone.
@@ -726,6 +727,27 @@ export default function AnalyzerPage() {
   const [refreshing,     setRefreshing]     = useState(false);
   const [focusedMatchId, setFocusedMatchId] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // The search bar stays pinned. Once the day/league chips have scrolled away,
+  // scrolling up (or tapping the summary button) drops them down over the list.
+  // The pinned bar never changes height, so the page never jumps.
+  const chipsRef = useRef(null);
+  const [past, setPast] = useState(false);
+  const [showDrop, setShowDrop] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const r = chipsRef.current?.getBoundingClientRect();
+      const isPast = !!r && r.bottom < 70;
+      setPast(isPast);
+      if (!isPast) setShowDrop(false);
+      else if (y > last + 8) setShowDrop(false);
+      else if (y < last - 12) setShowDrop(true);
+      last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(id); }, []);
   const [toast,     setToast]     = useState(null);
@@ -773,7 +795,7 @@ export default function AnalyzerPage() {
     return () => clearInterval(id);
   }, [meta?.live, startDate, endDate, league]); // eslint-disable-line
 
-  const pickDay = off => { const d = localDate(off); setCustom(false); setStartDate(d); setEndDate(d); };
+  const pickDay = off => { const d = localDate(off); setCustom(false); setStartDate(d); setEndDate(d); setShowDrop(false); };
   const activeOff = !custom && startDate === endDate ? DAYS.find(d => localDate(d.off) === startDate)?.off : undefined;
 
   const isPicked = (matchId, type) => bets.some(b => b.matchId === matchId && b.betType === type);
@@ -827,26 +849,9 @@ export default function AnalyzerPage() {
     .slice(0, 8);
   const heading = activeOff === 0 ? 'Today' : activeOff !== undefined ? dayLabel(DAYS.find(d => d.off === activeOff)) : 'Selected dates';
 
-  return (
-    <div style={{ color:'var(--white)' }}>
-      <div className="analyzer-grid">
-        <div style={{ minWidth:0 }}>
-          <header style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12 }}>
-            <div style={{ minWidth:0 }}>
-              <div className="brand mobile-brand"><img src="/logo.svg" alt="" width="26" height="26" />Parlay<span>Analyzer</span></div>
-              <h1 style={{ margin:0, fontSize:26, fontWeight:700, letterSpacing:'-0.02em' }}>{heading}</h1>
-              <div style={{ fontSize:13, color:'var(--muted)', marginTop:4, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
-                {meta && <span className="num">{meta.total} fixtures</span>}
-                {meta?.live > 0 && <span style={{ display:'inline-flex', alignItems:'center', gap:6, color:'var(--soft-dim)' }}><span style={{ width:7, height:7, borderRadius:'50%', background:'var(--live)', animation:'pulse 1.4s infinite' }} />{meta.live} live · refreshes every minute</span>}
-                {lastUpdated && <span>Updated {lastUpdated.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span>}
-              </div>
-            </div>
-            <button className="icon-btn" onClick={hardRefresh} disabled={loading || refreshing} aria-label="Fetch fresh data from ESPN" title="Fetch fresh data from ESPN">
-              <span style={{ display:'flex', animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }}><IconRefresh /></span>
-            </button>
-          </header>
-
-          <nav aria-label="Day" className="chips" style={{ marginTop:16 }}>
+  const filtersJSX = (
+    <>
+          <nav aria-label="Day" className="chips" style={{ marginTop:10 }}>
             {DAYS.map(d => (
               <button key={d.off} className={`chip${activeOff === d.off ? ' on' : ''}`} onClick={() => pickDay(d.off)} aria-pressed={activeOff === d.off}>{dayLabel(d)}</button>
             ))}
@@ -863,9 +868,56 @@ export default function AnalyzerPage() {
           )}
           <nav aria-label="League" className="chips" style={{ marginTop:10 }}>
             {LEAGUES.map(l => (
-              <button key={l.id} className={`chip${league === l.id ? ' accent-on' : ''}`} onClick={() => setLeague(l.id)} aria-pressed={league === l.id}>{l.label}</button>
+              <button key={l.id} className={`chip${league === l.id ? ' accent-on' : ''}`} onClick={() => { setLeague(l.id); setShowDrop(false); }} aria-pressed={league === l.id}>{l.label}</button>
             ))}
           </nav>
+    </>
+  );
+
+  return (
+    <div style={{ color:'var(--white)' }}>
+      <div className="analyzer-grid">
+        <div style={{ minWidth:0 }}>
+          <div className="tb-brandrow">
+            <div className="tb-brand">
+              <img src="/logo.svg" alt="" width="32" height="32" />
+              <span>Parlay<span>Analyzer</span></span>
+            </div>
+          </div>
+          <div className={`topbar${past ? ' past' : ''}`}>
+            <div className="tb-searchrow">
+              <div style={{ flex:1, minWidth:0 }}>
+                <TeamSearch matches={matches} dayLabel={heading} onPickMatch={m => { setTab('matches'); setShowDrop(false); focusMatch(m.id); }} />
+              </div>
+              {past && (
+                <button className="tb-summary" onClick={() => setShowDrop(v => !v)} aria-expanded={showDrop} aria-label="Day and league filters">
+                  <span>{heading}{league !== 'ALL' ? ` · ${LEAGUES.find(l => l.id === league)?.label}` : ''}</span><IconChevron up={showDrop} />
+                </button>
+              )}
+            </div>
+            {past && (
+              <div className={`tb-drop${showDrop ? ' open' : ''}`} aria-hidden={!showDrop}>
+                {filtersJSX}
+              </div>
+            )}
+          </div>
+          <div ref={chipsRef} className="tb-chips">
+            {filtersJSX}
+          </div>
+
+          <header style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:12, marginTop:16 }}>
+            <div style={{ minWidth:0 }}>
+              <h1 style={{ margin:0, fontSize:26, fontWeight:700, letterSpacing:'-0.02em' }}>{heading}</h1>
+              <div style={{ fontSize:13, color:'var(--muted)', marginTop:4, display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+                {meta && <span className="num">{meta.total} fixtures</span>}
+                {meta?.live > 0 && <span style={{ display:'inline-flex', alignItems:'center', gap:6, color:'var(--soft-dim)' }}><span style={{ width:7, height:7, borderRadius:'50%', background:'var(--live)', animation:'pulse 1.4s infinite' }} />{meta.live} live</span>}
+                {lastUpdated && <span>Updated {lastUpdated.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span>}
+              </div>
+            </div>
+            <button className="icon-btn" onClick={hardRefresh} disabled={loading || refreshing} aria-label="Fetch fresh data from ESPN" title="Fetch fresh data from ESPN">
+              <span style={{ display:'flex', animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }}><IconRefresh /></span>
+            </button>
+          </header>
 
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', margin:'18px 0 4px' }}>
             <div className="seg" role="tablist" aria-label="View">

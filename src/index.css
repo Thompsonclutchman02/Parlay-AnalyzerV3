@@ -519,3 +519,51 @@ input[type="date"].form-input::-webkit-date-and-time-value { text-align: left; }
 .follow-btn.on { border-color: var(--accent); color: var(--accent); background: #1D2416; }
 .fav-card { background: var(--bg-card); border-radius: 16px; padding: 14px 16px; }
 .fav-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+
+/* ── Pinned search bar; chips scroll away and drop down again on scroll-up ── */
+.tb-brandrow { display: none; }
+.tb-brand { display: flex; align-items: center; gap: 10px; height: 44px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--white); }
+.tb-brand img { width: 32px; height: 32px; border-radius: 8px; flex: none; }
+.tb-brand span span { color: var(--accent); }
+.topbar {
+  position: sticky; top: 0; z-index: 900;
+  margin: -1.75rem 0 0; padding: 1.25rem 0 10px;
+  background: rgba(14, 17, 19, 0.94); -webkit-backdrop-filter: saturate(140%) blur(14px); backdrop-filter: saturate(140%) blur(14px);
+  transition: box-shadow 200ms var(--ease-out);
+}
+.topbar.past { box-shadow: 0 1px 0 var(--border), 0 10px 24px rgba(0, 0, 0, 0.35); }
+.tb-chips { padding-top: 2px; }
+.tb-drop {
+  position: absolute; left: 0; right: 0; top: 100%; padding: 0 0 12px;
+  background: var(--bg);
+  box-shadow: 0 1px 0 var(--border), 0 12px 24px rgba(0, 0, 0, 0.4);
+  transform: translateY(-8px); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out), visibility 0s 220ms;
+}
+.tb-drop.open { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out); }
+.tb-searchrow { display: flex; align-items: center; gap: 8px; }
+.search-field { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 6px 0 14px; border-radius: 14px; background: #161A1D; border: 1px solid var(--border-hi); transition: border-color 150ms var(--ease-out); cursor: text; }
+.search-field:focus-within { border-color: var(--accent); }
+.search-field input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--white); font: 400 16px var(--font-body); }
+.search-field input::placeholder { color: var(--muted); }
+.search-field input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.search-clear { width: 32px; height: 32px; flex: none; border: 0; border-radius: 16px; background: var(--border-hi); color: var(--soft-dim); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tb-summary { height: 46px; max-width: 46%; padding: 0 12px; flex: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 14px; border: 1px solid var(--border-hi); background: var(--bg-card); color: var(--white); font: 600 13px var(--font-body); cursor: pointer; animation: fadeIn 200ms var(--ease-out); }
+.tb-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-backdrop { position: fixed; inset: 0; z-index: 1; }
+.search-panel { position: absolute; z-index: 2; top: calc(100% + 8px); left: 0; right: 0; max-height: min(70vh, 540px); overflow-y: auto; overscroll-behavior: contain;
+  background: #14181B; border: 1px solid var(--border-hi); border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); padding-bottom: 6px; animation: panelIn 180ms var(--ease-out); }
+@keyframes panelIn { from { opacity: 0; transform: translateY(-6px); } }
+.search-h { margin: 0; padding: 12px 14px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.search-row { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 150ms var(--ease-out); }
+button.search-row:hover { background: rgba(255, 255, 255, 0.04); }
+.search-name { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.mrow { scroll-margin-top: 150px; }
+@media (max-width: 768px) {
+  .tb-brandrow { display: block; padding-bottom: 6px; }
+  .topbar { margin: 0 -12px; padding: 6px 12px 10px; top: env(safe-area-inset-top); }
+  .tb-drop { padding: 0 12px 12px; }
+  .mrow { scroll-margin-top: 130px; }
+}
